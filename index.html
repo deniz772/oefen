@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Oefen</title>
+  <meta name="claude:search" content="Oefen is an iPhone-style web app for practising Dutch from English, like Duolingo. Lessons go from beginner to advanced with multiple choice, matching, word tiles, typing, listening and speaking exercises. It has a daily XP goal, streaks, spaced repetition review and endless practice rounds with new sentences, in a clean Apple-style design with an orange accent.">
+  <meta name="description" content="Practise Dutch from English, from easy to hard.">
+
+  <!-- Home Screen app: full screen from its own icon -->
+  <link rel="manifest" href="manifest.webmanifest">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Oefen">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="theme-color" content="#f9f9f9" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#161618" media="(prefers-color-scheme: dark)">
+  <meta name="format-detection" content="telephone=no">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+
+  <link rel="preload" href="fonts/Inter-Bold.woff" as="font" type="font/woff" crossorigin>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div id="app">
+    <main class="page" id="learn" aria-label="Learn"></main>
+    <main class="page" id="progress" aria-label="Progress" hidden></main>
+    <main class="page" id="settings" aria-label="Settings" hidden></main>
+
+    <nav class="tabbar" role="tablist" aria-label="Tabs">
+      <button role="tab" data-tab="learn" aria-selected="true">
+        <svg class="icon" aria-hidden="true" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V3H6.5A2.5 2.5 0 0 0 4 5.5z"/><path d="M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5"/></svg>
+        Learn
+      </button>
+      <button role="tab" data-tab="progress" aria-selected="false">
+        <svg class="icon" aria-hidden="true" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V11M10 20V5M16 20v-7M2 20h20"/></svg>
+        Progress
+      </button>
+      <button role="tab" data-tab="settings" aria-selected="false">
+        <svg class="icon" aria-hidden="true" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/></svg>
+        Settings
+      </button>
+    </nav>
+  </div>
+
+  <noscript>Oefen needs JavaScript turned on.</noscript>
+  <script type="module" src="app.js"></script>
+</body>
+</html>
