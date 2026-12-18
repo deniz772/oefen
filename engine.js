@@ -273,7 +273,12 @@ export function solution(ex) {
   switch (ex.kind) {
     case 'choice': return ex.answer;
     case 'translate': return ex.accepted[0];
-    case 'build': return (ex.answers[0] || []).join(' ');
+    case 'build': {
+      // Show the sentence with its punctuation ("See you tomorrow!"), not just the tiles.
+      const card = ex.cards?.[0];
+      if (card) return ex.promptIsDutch ? card.en : card.nl;
+      return (ex.answers[0] || []).join(' ');
+    }
     case 'listen': case 'speak': return ex.dutch;
   }
   return '';
@@ -325,39 +330,92 @@ export function evaluate(ex, draft) {
 
 // MARK: - Lesson session
 
+/**
+ * Phases: intro → teach (new words and sentences, one card each) → answering ⇄ feedback → finished.
+ * After the lesson, wrong answers can be reviewed (review) and tried again in a retry round
+ * (answering ⇄ feedback → retryDone), as often as needed until they're all right.
+ * `options.teach` holds the cards to teach before the exercises (new ones only).
+ */
 export class LessonSession {
-  constructor(lesson, options) {
+  constructor(lesson, options = {}) {
     this.lesson = lesson;
     this.queue = makeExercises(lesson, options);
     this.total = Math.max(this.queue.length, 1);
     this.completed = 0;
     this.mistakes = 0;
-    this.phase = this.queue.length ? (lesson.tip ? 'intro' : 'answering') : 'finished';
+    this.teach = options.teach || [];
+    this.teachIndex = 0;
+    this.round = 'lesson';      // 'lesson', then 'retry' for each go at the mistakes
+    this.reviewItems = [];      // wrong answers of the current round: { exercise, given, confused? }
+    this.retryCount = 0;        // exercises in the current retry round
+    this.fixed = 0;             // answered right in the current retry round
+    this.phase = this.queue.length ? 'intro' : 'finished';
     this.result = null;
     this.draft = emptyDraft();
   }
+
+  /** Every word and sentence in the lesson, words first — for "Review the words". */
+  get allCards() { return [...this.lesson.words, ...this.lesson.phrases]; }
+  get teachCard() { return this.phase === 'teach' ? this.teach[this.teachIndex] : null; }
 
   get current() { return this.queue[0] || null; }
   get progress() { return this.completed / this.total; }
   get canCheck() { return this.phase === 'answering' && !!this.current && isReady(this.current, this.draft); }
   get stars() { return this.mistakes === 0 ? 3 : this.mistakes <= 2 ? 2 : 1; }
   get xpEarned() { return 10 + (this.stars === 3 ? 5 : 0); }
-  get accuracy() { return this.total / (this.total + this.mistakes); }
+  get accuracy() { return Math.max(0, this.total - this.mistakes) / this.total; }
+  get endPhase() { return this.round === 'lesson' ? 'finished' : 'retryDone'; }
 
-  begin() { this.phase = 'answering'; }
+  /** From the intro: learn the new cards first, or go straight to the exercises if there are none. */
+  begin() {
+    this.teachIndex = 0;
+    this.phase = this.teach.length ? 'teach' : 'answering';
+  }
+
+  /** From the intro: go through every word and sentence again, even known ones. */
+  review() {
+    this.teach = this.allCards;
+    this.teachIndex = 0;
+    this.phase = 'teach';
+  }
+
+  nextCard() {
+    if (this.phase !== 'teach') return;
+    if (this.teachIndex < this.teach.length - 1) this.teachIndex += 1;
+    else this.phase = 'answering';
+  }
+
+  previousCard() {
+    if (this.phase === 'teach' && this.teachIndex > 0) this.teachIndex -= 1;
+  }
+
+  skipTeaching() {
+    if (this.phase === 'teach') this.phase = 'answering';
+  }
 
   check() {
     if (!this.canCheck) return null;
     this.result = evaluate(this.current, this.draft);
-    if (!isCorrect(this.result)) this.mistakes += 1;
+    if (isCorrect(this.result)) {
+      if (this.round === 'retry') this.fixed += 1;
+    } else {
+      if (this.round === 'lesson') this.mistakes += 1;
+      this.reviewItems.push({ exercise: this.current, given: givenAnswer(this.current, this.draft) });
+    }
     this.phase = 'feedback';
     return this.result;
   }
 
   /** Matching checks itself; any wrong taps count as one mistake. */
-  finishMatch(wrongTaps) {
+  /** `confused`: the cards whose pairs were mixed up, for the review. */
+  finishMatch(wrongTaps, confused = []) {
     if (this.phase !== 'answering') return;
-    if (wrongTaps > 0) this.mistakes += 1;
+    if (wrongTaps > 0) {
+      if (this.round === 'lesson') this.mistakes += 1;
+      this.reviewItems.push({ exercise: this.current, given: null, confused });
+    } else if (this.round === 'retry') {
+      this.fixed += 1;
+    }
     this.result = { kind: 'correct' };
     this.phase = 'feedback';
   }
@@ -369,17 +427,46 @@ export class LessonSession {
     this.queue = this.queue.filter((ex) => ex.kind !== 'speak');
     this.completed = Math.min(this.total, this.completed + (before - this.queue.length));
     this.draft = emptyDraft();
-    this.phase = this.queue.length ? 'answering' : 'finished';
+    this.phase = this.queue.length ? 'answering' : this.endPhase;
   }
 
   advance() {
     if (this.phase !== 'feedback' || !this.queue.length) return;
-    const done = this.queue.shift();
-    if (isCorrect(this.result)) this.completed += 1;
-    else this.queue.push(renewed(done));
+    this.queue.shift();
+    this.completed += 1;
     this.draft = emptyDraft();
     this.result = null;
-    this.phase = this.queue.length ? 'answering' : 'finished';
+    this.phase = this.queue.length ? 'answering' : this.endPhase;
+  }
+
+  /** Shows the list of wrong answers with the right ones. */
+  openReview() {
+    if (this.reviewItems.length) this.phase = 'review';
+  }
+
+  /** Tries every wrong answer again, as fresh copies. Mistakes in this round can be retried too. */
+  startRetry() {
+    const items = this.reviewItems;
+    if (!items.length) return;
+    this.reviewItems = [];
+    this.queue = items.map((item) => renewed(item.exercise));
+    this.total = this.retryCount = this.queue.length;
+    this.completed = 0;
+    this.fixed = 0;
+    this.round = 'retry';
+    this.retryRound = (this.retryRound || 0) + 1;
+    this.result = null;
+    this.draft = emptyDraft();
+    this.phase = 'answering';
+  }
+}
+
+/** What the learner answered, in words, for the review list. */
+export function givenAnswer(ex, draft) {
+  switch (ex.kind) {
+    case 'choice': return draft.choice;
+    case 'build': return draft.built.map((t) => t.text).join(' ');
+    default: return draft.text.trim();
   }
 }
 
@@ -560,6 +647,42 @@ export function dayKey(date = new Date()) {
 }
 const addDays = (date, days) => { const d = new Date(date); d.setDate(d.getDate() + days); return d; };
 
+const isObject = (v) => typeof v === 'object' && v !== null && !Array.isArray(v);
+const count = (v) => (Number.isFinite(v) && v >= 0 ? Math.floor(v) : 0);
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+
+/** Keeps only well-formed values from saved or restored progress. */
+function cleanSnapshot(raw) {
+  const s = emptySnapshot();
+  if (!isObject(raw)) return s;
+  const each = (obj, fn) => { if (isObject(obj)) for (const [k, v] of Object.entries(obj)) fn(k, v); };
+  each(raw.stars, (id, n) => { if (count(n) > 0) s.stars[id] = Math.min(count(n), 3); });
+  each(raw.xp, (device, days) => {
+    const clean = {};
+    each(days, (day, n) => { if (DAY.test(day) && count(n)) clean[day] = count(n); });
+    if (Object.keys(clean).length) s.xp[device] = clean;
+  });
+  // Very old saves kept one XP list for the whole app.
+  each(raw.xpByDay, (day, n) => { if (DAY.test(day) && count(n)) (s.xp.legacy ||= {})[day] = count(n); });
+  s.streak = count(raw.streak);
+  s.lastPracticeDay = typeof raw.lastPracticeDay === 'string' && DAY.test(raw.lastPracticeDay) ? raw.lastPracticeDay : null;
+  each(raw.memory, (key, m) => {
+    if (!isObject(m)) return;
+    s.memory[key] = {
+      box: Math.min(count(m.box), INTERVALS.length - 1),
+      dueDay: typeof m.dueDay === 'string' && DAY.test(m.dueDay) ? m.dueDay : '',
+      seen: count(m.seen),
+      lastSeenTick: count(m.lastSeenTick),
+    };
+  });
+  s.tick = Math.max(count(raw.tick), ...Object.values(s.memory).map((m) => m.lastSeenTick));
+  each(raw.practiceRounds, (d, n) => { if (DIFFICULTIES.includes(d) && count(n)) s.practiceRounds[d] = count(n); });
+  if (Array.isArray(raw.recentGenerated)) {
+    s.recentGenerated = raw.recentGenerated.filter((x) => typeof x === 'string').slice(-RECENT_LIMIT);
+  }
+  return s;
+}
+
 const emptySnapshot = () => ({
   stars: {}, xp: {}, streak: 0, lastPracticeDay: null, memory: {}, tick: 0, practiceRounds: {}, recentGenerated: [],
 });
@@ -569,7 +692,7 @@ export class ProgressStore {
     this.snapshot = emptySnapshot();
     try {
       const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null');
-      if (saved) this.snapshot = { ...emptySnapshot(), ...saved };
+      if (saved) this.snapshot = cleanSnapshot(saved);
     } catch { /* corrupt save: start fresh */ }
     this.listeners = new Set();
   }
@@ -648,6 +771,15 @@ export class ProgressStore {
     return shuffle(cards).map((c) => [c, priority(c)]).sort((a, b) => a[1] - b[1]).map((x) => x[0]);
   }
 
+  /**
+   * Whether a card should be taught before the exercises: course words and sentences you
+   * haven't practised yet, and every generated practice sentence (they're new each round).
+   */
+  isNew(card) {
+    const key = normalize(card.nl);
+    return !CARD_KEYS.has(key) || !this.snapshot.memory[key];
+  }
+
   recordAnswer(cards, correct) {
     for (const c of cards) {
       const key = normalize(c.nl);
@@ -691,6 +823,11 @@ export class ProgressStore {
     } else {
       this.snapshot.stars[lesson.id] = Math.max(stars, this.stars(lesson));
     }
+    this.addXP(xp);
+  }
+
+  /** XP for today; also counts as practising today for the streak. */
+  addXP(xp) {
     const today = dayKey();
     const device = (this.snapshot.xp.web ||= {});
     device[today] = (device[today] || 0) + xp;
@@ -711,12 +848,16 @@ export class ProgressStore {
     return { app: 'Oefen', format: 1, exportedAt: new Date().toISOString(), progress: this.snapshot, settings };
   }
 
-  /** Replaces progress with a backup. Throws if the file isn't an Oefen backup. */
+  /**
+   * Replaces progress with a backup. Throws if the file isn't an Oefen backup.
+   * Works with backups from every version so far (format 1): anything missing gets its
+   * default, and anything damaged is left out instead of breaking the app.
+   */
   restore(data) {
-    if (!data || data.app !== 'Oefen' || typeof data.progress !== 'object' || data.progress === null) {
+    if (!data || data.app !== 'Oefen' || !isObject(data.progress)) {
       throw new Error('This file isn’t an Oefen backup.');
     }
-    this.snapshot = { ...emptySnapshot(), ...data.progress };
+    this.snapshot = cleanSnapshot(data.progress);
     this.save();
   }
 }

@@ -439,3 +439,59 @@ input[type='range'] { flex: 1; accent-color: var(--accent); }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
 }
+
+/* MARK: - Learning new words */
+
+.plan { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+.plan li { display: flex; gap: 12px; align-items: flex-start; font-size: 16px; line-height: 1.4; }
+.plan .step { width: 26px; height: 26px; border-radius: 50%; background: var(--accent); color: #fff; font-size: 14px; font-weight: 700; display: grid; place-items: center; flex-shrink: 0; }
+.bottom .review { display: block; width: 100%; margin-top: 6px; }
+
+.teach-count { flex: 1; text-align: center; font-size: 15px; font-weight: 600; color: var(--label2); font-variant-numeric: tabular-nums; }
+.dots { display: flex; justify-content: center; gap: 5px; padding: 0 16px 4px; flex-wrap: wrap; }
+.dots i { width: 7px; height: 7px; border-radius: 50%; background: var(--fill2); transition: background 0.2s, transform 0.2s; }
+.dots i.done { background: color-mix(in srgb, var(--accent) 45%, transparent); }
+.dots i.on { background: var(--accent); transform: scale(1.25); }
+
+.teach-card { padding-top: 18px; animation: slide-in 0.3s cubic-bezier(0.2, 0.9, 0.3, 1); min-height: 100%; }
+.teach-nl { display: flex; align-items: center; gap: 16px; margin: 10px 0 8px; }
+.teach-nl span { font-size: 34px; font-weight: 700; line-height: 1.15; user-select: text; -webkit-user-select: text; }
+.teach-en { font-size: 22px; color: var(--label2); margin-bottom: 26px; }
+.teach-section { margin-bottom: 22px; }
+.teach-label { font-size: 13px; font-weight: 600; color: var(--label2); text-transform: uppercase; letter-spacing: 0.03em; margin-bottom: 10px; }
+.teach-section .text-button { display: inline-flex; align-items: center; gap: 8px; padding: 0; }
+.teach-note { display: flex; gap: 10px; align-items: flex-start; background: var(--surface2); border-radius: 14px; padding: 12px 14px; margin: 0 0 12px; font-size: 15px; line-height: 1.4; }
+.teach-note .icon { color: var(--orange); margin-top: 1px; }
+.teach-footer { display: flex; gap: 12px; align-items: center; }
+.teach-footer .text-button { flex: 0 0 auto; min-width: 64px; }
+.teach-footer .primary { flex: 1; }
+
+.coach { display: flex; gap: 10px; align-items: flex-start; margin: -8px 0 18px; padding: 12px 14px; border-radius: 14px; font-size: 15px; line-height: 1.4; background: color-mix(in srgb, var(--accent) 10%, var(--surface)); animation: rise 0.3s ease-out; }
+.coach .icon { color: var(--accent); margin-top: 1px; }
+
+/* MARK: - Reviewing mistakes */
+
+.mistake-note { display: flex; gap: 10px; align-items: flex-start; text-align: left; margin: 0; padding: 12px 14px; border-radius: 14px; background: color-mix(in srgb, var(--orange) 14%, var(--surface)); font-size: 15px; line-height: 1.4; width: 100%; }
+.mistake-note .icon { color: var(--orange); margin-top: 1px; }
+.text-button.wide { display: block; width: 100%; margin-top: 6px; }
+.round-label { font-size: 13px; font-weight: 600; color: var(--orange); }
+.seal.retry { color: var(--orange); }
+.tiles.single { grid-template-columns: minmax(0, 120px); justify-content: center; }
+
+.review-intro h1 { font-size: 28px; margin: 8px 0 6px; }
+.review-intro p { margin: 0 0 18px; color: var(--label2); font-size: 16px; line-height: 1.4; }
+.review-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+.review-item { background: var(--surface2); border-radius: 16px; padding: 14px 16px; display: grid; gap: 10px; animation: rise 0.3s ease-out both; }
+.review-item:nth-child(2) { animation-delay: 0.05s; } .review-item:nth-child(3) { animation-delay: 0.1s; } .review-item:nth-child(n+4) { animation-delay: 0.15s; }
+.review-item .q { display: flex; align-items: center; gap: 10px; font-size: 18px; font-weight: 600; }
+.answer-row { display: flex; gap: 10px; align-items: center; font-size: 16px; }
+.answer-row > span { flex: 1; min-width: 0; }
+.answer-row small { display: block; font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.03em; color: var(--label2); }
+.answer-row.wrong .icon { color: var(--red); }
+.answer-row.wrong > span { color: var(--label2); }
+.answer-row.wrong s { text-decoration-color: color-mix(in srgb, var(--red) 60%, transparent); }
+.answer-row.right .icon { color: var(--green); }
+.answer-row.right > span { font-weight: 600; }
+.pair { display: flex; align-items: center; gap: 10px; font-size: 17px; }
+.pair .eq { color: var(--label3); }
+.speak-btn.small { width: 32px; height: 32px; }

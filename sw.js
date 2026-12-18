@@ -1,6 +1,6 @@
 // Oefen offline support: keeps every file of the app on the phone.
 // When you change any file, raise VERSION (oefen-2, oefen-3, …) so phones pick up the new version.
-const VERSION = 'oefen-1';
+const VERSION = 'oefen-6';
 
 const FILES = [
   './',

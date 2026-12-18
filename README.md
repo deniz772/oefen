@@ -4,6 +4,9 @@ Oefen practises Dutch from English. It's a web app you add to your iPhone Home S
 
 It has the same lessons, exercises, sounds and design as the iOS app:
 - 15 lessons across Beginner, Intermediate and Advanced
+- each lesson first teaches its new words and sentences (audio, meaning, notes), then practises them
+- each exercise type explains itself the first time you see it
+- after a lesson, you review your wrong answers (your answer, the right one, and audio), then try them again as often as you like (+2 XP for each one you fix)
 - matching, multiple choice, word tiles, typing, listening and speaking exercises
 - XP, a daily goal and streaks
 - spaced repetition
@@ -67,7 +70,7 @@ Progress is stored inside the Home Screen app on your phone. If you delete the i
 
 - **Dutch voice:** uses the voices built into the iPhone, so it works offline. For a nicer voice, go to Settings › Accessibility › Spoken Content › Voices › Dutch and download one.
 - **Speaking exercises:** these use Safari's speech recognition. They need internet and **Dictation** turned on (Settings › General › Keyboard). If speech recognition isn't available, the exercise says so. You can then tap *Can't speak now*, or turn speaking off in Oefen's Settings.
-- **Sound effects:** they follow the Ring/Silent switch.
+- **Sound effects:** they play even when your iPhone is on silent, at media volume. Music from other apps may pause while you practise. To make them follow the silent switch, turn off Settings › **Play in Silent Mode**.
 - **Haptics:** web apps on iPhone only get a light tick, not the full set of iOS haptic patterns.
 - **iCloud sync:** not available in a web app. Use the backup file instead.
 
