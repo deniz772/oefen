@@ -1,6 +1,7 @@
 // Oefen offline support: keeps every file of the app on the phone.
 // When you change any file, raise VERSION (oefen-2, oefen-3, …) so phones pick up the new version.
-const VERSION = 'oefen-6';
+const VERSION = 'oefen-7';
+const STATE_CACHE = 'oefen-state'; // what the reminder notification says (written by the app)
 
 const FILES = [
   './',
@@ -10,6 +11,9 @@ const FILES = [
   'engine.js',
   'course.js',
   'icons.js',
+  'profile.js',
+  'reminders.js',
+  'config.js',
   'manifest.webmanifest',
   'fonts/Inter-Bold.woff',
   'icons/apple-touch-icon.png',
@@ -29,7 +33,7 @@ self.addEventListener('install', (event) => {
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys()
-      .then((keys) => Promise.all(keys.filter((key) => key !== VERSION).map((key) => caches.delete(key))))
+      .then((keys) => Promise.all(keys.filter((key) => key !== VERSION && key !== STATE_CACHE).map((key) => caches.delete(key))))
       .then(() => self.clients.claim()),
   );
 });
@@ -38,11 +42,72 @@ self.addEventListener('activate', (event) => {
 self.addEventListener('fetch', (event) => {
   const request = event.request;
   if (request.method !== 'GET' || new URL(request.url).origin !== self.location.origin) return;
+  // config.js holds your reminder server address: get it fresh when online, so an edit on GitHub works at once.
+  if (new URL(request.url).pathname.endsWith('/config.js')) {
+    event.respondWith(fetch(request).then((res) => {
+      const copy = res.clone();
+      caches.open(VERSION).then((cache) => cache.put(request, copy));
+      return res;
+    }).catch(() => caches.match(request, { ignoreSearch: true })));
+    return;
+  }
   event.respondWith(
-    caches.match(request, { ignoreSearch: true }).then((cached) => {
+    caches.open(VERSION).then((cache) => cache.match(request, { ignoreSearch: true })).then((cached) => {
       if (cached) return cached;
       return fetch(request).catch(() =>
         request.mode === 'navigate' ? caches.match('index.html') : Response.error());
     }),
   );
+});
+
+// MARK: - Streak reminders
+
+const pad = (n) => String(n).padStart(2, '0');
+const today = () => { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
+
+async function notificationState() {
+  try {
+    const res = await (await caches.open(STATE_CACHE)).match('state.json');
+    return res ? await res.json() : {};
+  } catch {
+    return {};
+  }
+}
+
+// The reminder server sends an empty push message; the words come from the app's latest state.
+self.addEventListener('push', (event) => {
+  event.waitUntil((async () => {
+    const state = await notificationState();
+    const lead = state.name ? `${state.name}, a` : 'A';
+    const streak = state.streak || 0;
+    const practised = state.lastPracticeDay === today();
+    let title, body;
+    if (practised) {
+      title = `${streak}-day streak`;
+      body = 'You already practised today. Goed gedaan! See you tomorrow.';
+    } else if (streak > 0) {
+      title = `Keep your ${streak}-day streak!`;
+      body = `${lead} few minutes of Dutch is enough to keep it going.`;
+    } else {
+      title = 'Tijd om te oefenen!';
+      body = `${lead} few minutes of Dutch today starts a new streak.`;
+    }
+    await self.registration.showNotification(title, {
+      body,
+      icon: 'icons/icon-192.png',
+      badge: 'icons/icon-192.png',
+      tag: 'oefen-streak',
+      data: { url: './' },
+    });
+    if (!practised && self.navigator.setAppBadge) await self.navigator.setAppBadge(1).catch(() => {});
+  })());
+});
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  event.waitUntil((async () => {
+    const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    if (windows.length) return windows[0].focus();
+    return self.clients.openWindow('./');
+  })());
 });

@@ -641,6 +641,14 @@ const INTERVALS = [0, 1, 2, 4, 7, 15, 30]; // days until a word comes back, by b
 const MASTERED_BOX = 4;
 const RECENT_LIMIT = 600;
 
+export const MILESTONES = [3, 7, 14, 30, 50, 100, 200, 365];
+
+/** "2026-12-18" → a local Date at midnight. */
+export function parseDay(key) {
+  const [y, m, d] = key.split('-').map(Number);
+  return new Date(y, m - 1, d);
+}
+
 export function dayKey(date = new Date()) {
   const pad = (n) => String(n).padStart(2, '0');
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
@@ -803,12 +811,46 @@ export class ProgressStore {
   get totalXP() { return Object.values(this.snapshot.xp).flatMap((d) => Object.values(d)).reduce((a, b) => a + b, 0); }
   get todayXP() { return this.xpOn(dayKey()); }
 
-  get currentStreak() {
-    const last = this.snapshot.lastPracticeDay;
-    if (!last) return 0;
-    return last === dayKey() || last === dayKey(addDays(new Date(), -1)) ? this.snapshot.streak : 0;
+  /** Every day with practice (any XP earned), as a Set of "yyyy-mm-dd". */
+  get practiceDays() {
+    const days = new Set();
+    for (const perDevice of Object.values(this.snapshot.xp)) {
+      for (const [day, xp] of Object.entries(perDevice)) if (xp > 0) days.add(day);
+    }
+    return days;
   }
-  get practicedToday() { return this.snapshot.lastPracticeDay === dayKey(); }
+
+  /** Current streak (ending today, or yesterday if today isn't done yet), longest streak, days practised. */
+  get streaks() {
+    const days = this.practiceDays;
+    let cursor = new Date();
+    const practisedToday = days.has(dayKey(cursor));
+    if (!practisedToday) cursor = addDays(cursor, -1);
+    let current = 0;
+    while (days.has(dayKey(cursor))) { current += 1; cursor = addDays(cursor, -1); }
+    let longest = 0, run = 0, previous = null;
+    for (const day of [...days].sort()) {
+      run = previous && dayKey(addDays(parseDay(previous), 1)) === day ? run + 1 : 1;
+      longest = Math.max(longest, run);
+      previous = day;
+    }
+    const first = [...days].sort()[0] || null;
+    return { current, longest, total: days.size, practisedToday, first };
+  }
+
+  get currentStreak() { return this.streaks.current; }
+  get practicedToday() { return this.practiceDays.has(dayKey()); }
+
+  /** Monday-to-Sunday of this week: { date, key, done, today, future }. */
+  weekDays() {
+    const today = new Date();
+    const monday = addDays(today, -((today.getDay() + 6) % 7));
+    const days = this.practiceDays, todayKey = dayKey(today);
+    return Array.from({ length: 7 }, (_, i) => {
+      const date = addDays(monday, i), key = dayKey(date);
+      return { date, key, done: days.has(key), today: key === todayKey, future: key > todayKey };
+    });
+  }
 
   recentXP(days = 7) {
     return Array.from({ length: days }, (_, i) => {
@@ -831,10 +873,8 @@ export class ProgressStore {
     const today = dayKey();
     const device = (this.snapshot.xp.web ||= {});
     device[today] = (device[today] || 0) + xp;
-    if (this.snapshot.lastPracticeDay !== today) {
-      this.snapshot.streak = this.currentStreak + 1;
-      this.snapshot.lastPracticeDay = today;
-    }
+    this.snapshot.streak = this.currentStreak; // kept for older versions of the app
+    this.snapshot.lastPracticeDay = today;
     this.save();
   }
 
@@ -844,8 +884,8 @@ export class ProgressStore {
   }
 
   // Backup file
-  backup(settings) {
-    return { app: 'Oefen', format: 1, exportedAt: new Date().toISOString(), progress: this.snapshot, settings };
+  backup(settings, profile) {
+    return { app: 'Oefen', format: 1, exportedAt: new Date().toISOString(), progress: this.snapshot, settings, profile };
   }
 
   /**

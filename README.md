@@ -6,6 +6,9 @@ It has the same lessons, exercises, sounds and design as the iOS app:
 - 15 lessons across Beginner, Intermediate and Advanced
 - each lesson first teaches its new words and sentences (audio, meaning, notes), then practises them
 - each exercise type explains itself the first time you see it
+- a profile with your name and an animated avatar you design yourself (colour, eyes, mouth, accessory)
+- streak tracking: this week's days on the home screen, a calendar of days practised, longest streak and milestones
+- daily streak reminders as iPhone notifications, only on days you haven't practised yet (needs the free reminder server below)
 - after a lesson, you review your wrong answers (your answer, the right one, and audio), then try them again as often as you like (+2 XP for each one you fix)
 - matching, multiple choice, word tiles, typing, listening and speaking exercises
 - XP, a daily goal and streaks
@@ -22,6 +25,9 @@ It has the same lessons, exercises, sounds and design as the iOS app:
 | `engine.js` | Lessons, answer checking, the sentence generator and progress |
 | `course.js` | All lesson content (made from the iOS app's CourseContent.swift) |
 | `icons.js` | Icons |
+| `profile.js` | Your name and the animated avatar |
+| `reminders.js` | Streak reminders (push notifications) |
+| `config.js` | The address of your reminder server; edit this after setting it up |
 | `sw.js` | Offline support |
 | `manifest.webmanifest` | Name and icon for the Home Screen |
 | `fonts/` | Inter Bold for the logo (SIL Open Font License) |
@@ -59,9 +65,41 @@ The code is public, but your progress never leaves your phone.
 4. Open Oefen from its new icon once while you're online. It then saves itself for offline use.
 5. Test offline: turn on Airplane Mode and open Oefen. Everything except speaking works.
 
+## Reminder server (for streak notifications)
+
+A web app on iPhone only gets a notification when a server sends one, and GitHub Pages only hosts files. So Oefen comes with a tiny server you run for free on Cloudflare. It's the file `oefen-reminders.js` in the **Reminder server** folder of the download. Don't upload it to GitHub.
+
+Every 15 minutes it checks: is it past your reminder time, and haven't you practised today? Only then does it send one notification. The notification text comes from Oefen on your phone, for example "Keep your 5-day streak!". The server only stores your phone's push address, reminder time, time zone, streak and the last day you practised.
+
+You set it up once, in about 15 minutes, in a browser on your PC. The free Cloudflare plan is plenty.
+
+1. **Make an account:** sign up at https://dash.cloudflare.com (free).
+2. **Make the storage:** go to **Storage & Databases** › **Workers KV** › **Create** (or **Create namespace**). Name it `oefen-reminders`.
+3. **Make the Worker:** go to **Workers & Pages** › **Create** › **Create Worker**. Choose **Start with Hello World** if asked. Name it `oefen-reminders`, then click **Deploy**.
+4. **Paste the code:**
+   1. On the Worker's page, click **Edit code**.
+   2. Select all the code there and delete it.
+   3. Open `oefen-reminders.js` in Notepad, select all (Ctrl+A), copy (Ctrl+C) and paste it into the editor.
+   4. Click **Deploy**.
+5. **Connect the storage:** open the Worker's **Settings** › **Bindings** › **Add** › **KV namespace**. Set the variable name to `SUBS` (exactly like that) and choose the `oefen-reminders` namespace. Save, and deploy if asked.
+6. **Run it every 15 minutes:** in the Worker's **Settings** › **Trigger Events** (or **Triggers**) › **Add** › **Cron Trigger**, enter `*/15 * * * *` and save.
+7. **Check it:** copy the Worker's address, for example `https://oefen-reminders.yourname.workers.dev`, and open it in your browser. It should say *The Oefen reminder server is running.*
+8. **Tell Oefen the address:**
+   1. On GitHub, open `config.js` in your repository and click the pencil (**Edit this file**).
+   2. Put the address between the quotes, like `export const REMINDER_SERVER = 'https://oefen-reminders.yourname.workers.dev';`.
+   3. Click **Commit changes**.
+9. **Turn it on:**
+   1. On your iPhone, open Oefen from its Home Screen icon (online) and go to **Settings** › **Reminders** › **Daily Streak Reminder**.
+   2. Allow notifications and pick a time.
+   3. Tap **Send Test Notification**. A notification should arrive within a few seconds.
+
+Good to know:
+- Notifications only work in the Home Screen app, not in a Safari tab.
+- If none arrive, check iPhone **Settings › Notifications › Oefen**, and whether a Focus mode is on.
+
 ## Back up your progress
 
-Progress is stored inside the Home Screen app on your phone. If you delete the icon, the progress is deleted too.
+Progress, your name and avatar are stored inside the Home Screen app on your phone. If you delete the icon, the progress is deleted too.
 
 - **Back up:** Settings › **Back Up Progress** › **Save to Files** › choose iCloud Drive. You get one small file, for example `Oefen backup 2026-12-18.json`.
 - **Restore:** Settings › **Restore from Backup** › pick the file › **Restore**. This replaces the progress on the phone with the backup.

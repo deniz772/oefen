@@ -1,9 +1,11 @@
 // Oefen — web app for iPhone (Home Screen). Same lessons, rules and design as the iOS app.
 import {
   LEVELS, LEVEL_INFO, levelFor, ProgressStore, LessonSession, instruction, solution, dutchAudio,
-  solutionIsDutch, isCorrect, dayKey, shuffle, tokens, normalize,
+  solutionIsDutch, isCorrect, dayKey, shuffle, tokens, normalize, MILESTONES, parseDay,
 } from './engine.js';
 import { icon } from './icons.js';
+import { AVATAR_OPTIONS, avatarSVG, loadProfile, saveProfile, cleanProfile, randomAvatar } from './profile.js';
+import { reminders, saveNotificationState } from './reminders.js';
 
 // MARK: - Settings
 
@@ -11,6 +13,8 @@ const SETTINGS_KEY = 'oefen.settings.v1';
 const DEFAULT_SETTINGS = {
   dailyGoal: 20, autoSpeak: true, speechRate: 0.9, speaking: true, sounds: true, haptics: true, unlockAll: false,
   ignoreSilent: true, // play sounds even when the iPhone's Ring/Silent switch is on silent
+  reminder: false,     // daily streak reminder (push notification)
+  reminderTime: '19:00',
   seenTips: [], // exercise types whose "how it works" tip has been shown
 };
 const settings = { ...DEFAULT_SETTINGS, ...readJSON(SETTINGS_KEY) };
@@ -254,6 +258,7 @@ let currentTab = 'learn';
 function render() {
   renderLearn();
   renderProgress();
+  renderProfile();
   renderSettings();
   document.querySelectorAll('.tabbar button').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.tab === currentTab)));
   document.querySelectorAll('.page').forEach((p) => { p.hidden = p.id !== currentTab; });
@@ -268,6 +273,229 @@ function nextUp() {
     return { kind: 'practice', difficulty: level.difficulty, title: `Practice Round ${round}`, subtitle: `${LEVEL_INFO[level.difficulty].title} · new sentences and review` };
   }
   return null;
+}
+
+// MARK: - Profile and streak days
+
+let profile = loadProfile();
+if (!profile.joined) {
+  profile.joined = store.streaks.first || dayKey();
+  saveProfile(profile);
+}
+
+function greeting() {
+  const hour = new Date().getHours();
+  return hour < 12 ? 'Goedemorgen' : hour < 18 ? 'Goedemiddag' : 'Goedenavond';
+}
+
+/** The line under the greeting: done today, streak at risk, or start one. */
+function streakStatus() {
+  const { current, practisedToday } = store.streaks;
+  if (practisedToday) return { tone: 'good', text: `You practised today. ${current}-day streak!` };
+  if (current > 0) return { tone: 'risk', text: `Practise today to keep your ${current}-day streak.` };
+  return { tone: '', text: 'Practise today to start a streak.' };
+}
+
+const WEEKDAY = new Intl.DateTimeFormat('en', { weekday: 'narrow' });
+
+function weekRow() {
+  return `<div class="week" role="list" aria-label="This week">${store.weekDays().map((d) => `
+    <div class="wd ${d.done ? 'done' : ''} ${d.today ? 'today' : ''} ${d.future ? 'future' : ''}" role="listitem"
+      aria-label="${d.date.toLocaleDateString('en-GB', { weekday: 'long' })}: ${d.done ? 'practised' : d.future ? 'coming up' : 'not practised'}">
+      <span class="dot">${d.done ? icon('flame', { size: 15, fill: true, stroke: 0 }) : ''}</span>
+      <small>${WEEKDAY.format(d.date)}</small></div>`).join('')}</div>`;
+}
+
+let calendarMonth = (() => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), 1); })();
+
+function renderProfile() {
+  const s = store.streaks;
+  const days = store.practiceDays;
+  const todayKey = dayKey();
+  const first = new Date(calendarMonth);
+  const lead = (first.getDay() + 6) % 7; // Monday first
+  const inMonth = new Date(first.getFullYear(), first.getMonth() + 1, 0).getDate();
+  const cells = [];
+  for (let i = 0; i < lead; i++) cells.push('<span class="cd empty"></span>');
+  for (let d = 1; d <= inMonth; d++) {
+    const key = dayKey(new Date(first.getFullYear(), first.getMonth(), d));
+    const done = days.has(key);
+    cells.push(`<span class="cd ${done ? 'done' : ''} ${key === todayKey ? 'today' : ''} ${key > todayKey ? 'future' : ''}"
+      aria-label="${d}${done ? ', practised' : ''}">${d}</span>`);
+  }
+  const now = new Date();
+  const atCurrentMonth = first.getFullYear() === now.getFullYear() && first.getMonth() === now.getMonth();
+  const joined = profile.joined ? parseDay(profile.joined).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }) : '';
+  const monthName = first.toLocaleDateString('en-GB', { month: 'long', year: 'numeric' });
+  const next = MILESTONES.find((m) => m > s.longest);
+  const tile = (value, label, name, color, fill = true) => `<div class="tile">
+      <span style="color:var(--${color})">${icon(name, { size: 22, fill })}</span>
+      <div class="value">${value}</div><div class="label">${label}</div></div>`;
+
+  $('#profile').innerHTML = `
+    <div class="profile-hero">
+      <button class="hero-avatar" data-action="poke" aria-label="Your avatar">${avatarSVG(profile.avatar, { size: 132 })}</button>
+      <h1>${profile.name ? esc(profile.name) : 'Learner'}</h1>
+      <p>${joined ? `Learning Dutch since ${joined}` : 'Learning Dutch'}</p>
+      <button class="pill" data-action="edit-profile">${icon('settings', { size: 16 })}Edit Profile</button>
+    </div>
+    <section class="section">
+      <div class="card streak-card ${s.practisedToday ? 'kept' : s.current ? 'risk' : ''}">
+        <div class="streak-top">
+          <span class="big-flame">${icon('flame', { size: 44, fill: true, stroke: 0 })}</span>
+          <div><div class="streak-number">${plural(s.current, 'day', 'days')}</div>
+            <div class="streak-text">${s.practisedToday ? 'Streak kept today. See you tomorrow!' : s.current ? 'Practise today to keep it going.' : 'Practise today to start a new streak.'}</div></div>
+        </div>
+        ${weekRow()}
+      </div>
+    </section>
+    <section class="section">
+      <div class="tiles">
+        ${tile(s.longest, 'Longest streak', 'flame', 'orange')}
+        ${tile(s.total, 'Days practised', 'calendar', 'accent', false)}
+        ${tile(store.totalXP, 'Total XP', 'bolt', 'yellow')}
+      </div>
+    </section>
+    <section class="section">
+      <div class="month-head">
+        <h2 class="section-header plain" style="margin:0">${monthName}</h2>
+        <span>
+          <button class="month-nav" data-action="month" data-step="-1" aria-label="Previous month">‹</button>
+          <button class="month-nav" data-action="month" data-step="1" ${atCurrentMonth ? 'disabled' : ''} aria-label="Next month">›</button>
+        </span>
+      </div>
+      <div class="group calendar">
+        <div class="cal-grid head">${['M', 'T', 'W', 'T', 'F', 'S', 'S'].map((d) => `<span>${d}</span>`).join('')}</div>
+        <div class="cal-grid">${cells.join('')}</div>
+      </div>
+    </section>
+    <section class="section">
+      <h2 class="section-header">Streak milestones</h2>
+      <div class="group milestones">${MILESTONES.map((m) => `
+        <div class="ms ${s.longest >= m ? 'got' : ''}" aria-label="${m}-day streak${s.longest >= m ? ', reached' : ''}">
+          <span class="ms-badge">${icon('flame', { size: 22, fill: true, stroke: 0 })}<b>${m}</b></span>
+          <small>${m} days</small></div>`).join('')}</div>
+      <p class="section-footer">${next ? `Next milestone: a ${next}-day streak. ${next - s.current > 0 && s.current > 0 ? `${plural(next - s.current, 'day', 'days')} to go.` : ''}` : 'You reached every milestone. Indrukwekkend!'}</p>
+    </section>`;
+}
+
+// MARK: - Profile editor
+
+let editing = null; // a copy of the profile while the editor is open
+
+function openEditor() {
+  editing = cleanProfile(profile);
+  const el = document.createElement('div');
+  el.className = 'lesson editor';
+  el.id = 'editor';
+  el.setAttribute('role', 'dialog');
+  el.setAttribute('aria-label', 'Edit profile');
+  document.body.append(el);
+  renderEditor(true);
+}
+
+function renderEditor(first = false) {
+  const el = $('#editor');
+  if (!el) return;
+  const a = editing.avatar;
+  const swatches = (key) => AVATAR_OPTIONS[key].map(([value, hex]) => `
+    <button class="swatch ${a[key] === value ? 'on' : ''}" data-action="pick" data-key="${key}" data-value="${value}"
+      style="background:${hex}" aria-label="${value}" aria-pressed="${a[key] === value}"></button>`).join('');
+  const previews = (key) => AVATAR_OPTIONS[key].map(([value, label]) => `
+    <button class="choice ${a[key] === value ? 'on' : ''}" data-action="pick" data-key="${key}" data-value="${value}" aria-pressed="${a[key] === value}">
+      ${avatarSVG({ ...a, [key]: value }, { size: 56, still: true, label })}<small>${label}</small></button>`).join('');
+  const keepName = $('#profile-name', el)?.value;
+  el.innerHTML = `
+    <div class="editor-bar">
+      <button class="text-button secondary" data-action="editor-cancel">Cancel</button>
+      <strong>Edit Profile</strong>
+      <button class="text-button" data-action="editor-done">Done</button>
+    </div>
+    <div class="lesson-body">
+      <div class="editor-preview">${avatarSVG(a, { size: 140, mood: first ? 'idle' : 'cheer' })}
+        <button class="pill" data-action="shuffle-avatar">${icon('arrows', { size: 16 })}Surprise Me</button></div>
+      <label class="field-label" for="profile-name">Name</label>
+      <input class="field" id="profile-name" type="text" maxlength="24" placeholder="Your name" autocomplete="given-name"
+        value="${esc(keepName ?? editing.name)}" enterkeyhint="done">
+      <h3 class="editor-h">Colour</h3><div class="swatches">${swatches('color')}</div>
+      <h3 class="editor-h">Background</h3><div class="swatches">${swatches('background')}</div>
+      <h3 class="editor-h">Eyes</h3><div class="choices">${previews('eyes')}</div>
+      <h3 class="editor-h">Mouth</h3><div class="choices">${previews('mouth')}</div>
+      <h3 class="editor-h">Accessory</h3><div class="choices">${previews('accessory')}</div>
+    </div>`;
+  if (!first) $('.lesson-body', el).scrollTop = editorScroll;
+}
+
+let editorScroll = 0;
+
+function closeEditor(save) {
+  const el = $('#editor');
+  if (save && editing) {
+    editing.name = ($('#profile-name', el)?.value || '').trim().slice(0, 24);
+    profile = cleanProfile({ ...editing, joined: profile.joined });
+    saveProfile(profile);
+    syncReminders();
+  }
+  editing = null;
+  render();
+  if (!el) return;
+  el.classList.add('closing');
+  el.addEventListener('animationend', () => el.remove(), { once: true });
+  setTimeout(() => el.remove(), 400);
+}
+
+// MARK: - Reminders
+
+/** What the reminder server and the notification need to know. */
+function reminderState() {
+  const s = store.streaks;
+  return {
+    time: settings.reminderTime,
+    lastPracticeDay: s.practisedToday ? dayKey() : null,
+    streak: s.current,
+    name: profile.name,
+  };
+}
+
+/** After practice or a change: update the server and the notification text, and clear the badge. */
+function syncReminders() {
+  const state = reminderState();
+  saveNotificationState({ ...state, today: dayKey() });
+  if (settings.reminder) reminders.sync(state);
+  if (state.lastPracticeDay) navigator.clearAppBadge?.().catch?.(() => {});
+}
+
+async function toggleReminder(on) {
+  if (!on) {
+    settings.reminder = false;
+    saveSettings();
+    render();
+    await reminders.disable().catch(() => {});
+    toast('Reminders turned off');
+    return;
+  }
+  try {
+    await reminders.enable(reminderState());
+    settings.reminder = true;
+    saveSettings();
+    toast(`Reminder set for ${settings.reminderTime}`);
+  } catch (error) {
+    settings.reminder = false;
+    saveSettings();
+    toast(error.message === 'denied'
+      ? 'Notifications are off for Oefen. Turn them on in Settings › Notifications › Oefen.'
+      : `Couldn’t turn on reminders. ${error.message}`);
+  }
+  render();
+}
+
+function reminderFooter() {
+  if (!reminders.configured) return 'To get streak reminders, set up your free reminder server first. The README explains how, under “Reminder server”.';
+  if (!reminders.supported || !reminders.standalone) return 'Open Oefen from its Home Screen icon to turn on reminders.';
+  if (reminders.permission === 'denied') return 'Notifications are off for Oefen. Turn them on in Settings › Notifications › Oefen.';
+  return settings.reminder
+    ? `Oefen sends a reminder at ${settings.reminderTime} on days you haven’t practised yet. On days you have, it stays quiet.`
+    : 'Get a nudge at your chosen time on days you haven’t practised yet, so you don’t lose your streak.';
 }
 
 function renderLearn() {
@@ -309,12 +537,23 @@ function renderLearn() {
 
   $('#learn').innerHTML = `
     <header class="navbar">
-      <span></span>
+      <button class="nav-avatar" data-tab="profile" aria-label="Your profile">${avatarSVG(profile.avatar, { size: 32, still: true, label: 'Your profile' })}</button>
       <h1 class="wordmark" style="margin:0;font-size:24px">oefen<span class="dot">.</span></h1>
       <span class="right streak ${store.practicedToday ? 'active' : ''}" aria-label="${streak} day streak">${icon('flame', { size: 17, fill: true, stroke: 0 })}${streak}</span>
     </header>
+    ${profile.name ? '' : `<section class="section"><button class="card setup-card" data-action="edit-profile">
+        ${avatarSVG(profile.avatar, { size: 56 })}
+        <span><strong>Make Oefen yours</strong><span>Pick a name and design your avatar.</span></span>
+        <span class="chevron" aria-hidden="true">›</span></button></section>`}
     <section class="section">
       <div class="card">
+        <div class="hello">
+          <button class="hello-avatar" data-tab="profile" aria-label="Your profile">${avatarSVG(profile.avatar, { size: 52 })}</button>
+          <div><div class="hello-title">${greeting()}${profile.name ? `, ${esc(profile.name)}` : ''}!</div>
+            <div class="hello-sub ${streakStatus().tone}">${streakStatus().text}</div></div>
+        </div>
+        ${weekRow()}
+        <div class="divider"></div>
         <div class="goal">
           <div class="ring">
             <svg class="track" viewBox="0 0 52 52" aria-hidden="true">
@@ -404,6 +643,25 @@ function renderSettings() {
       <p class="section-footer">A lesson earns 10 XP, or 15 XP with no mistakes.</p>
     </section>
     <section class="section">
+      <div class="group">
+        <button class="row with-icon" data-action="edit-profile">${avatarSVG(profile.avatar, { size: 36, still: true })}
+          <span class="text"><div class="title">${profile.name ? esc(profile.name) : 'Your Profile'}</div><div class="subtitle">Name and avatar</div></span>
+          <span class="lock" aria-hidden="true">›</span></button>
+      </div>
+    </section>
+    <section class="section">
+      <h2 class="section-header">Reminders</h2>
+      <div class="group">
+        <label class="row"><span class="text">Daily Streak Reminder</span>
+          <input type="checkbox" class="switch" switch data-setting="reminder" ${settings.reminder ? 'checked' : ''}
+            ${reminders.configured && reminders.supported && reminders.standalone ? '' : 'disabled'}></label>
+        <label class="row"><span class="text">Time</span>
+          <input type="time" class="time-picker" data-setting="reminderTime" value="${settings.reminderTime}"></label>
+        ${settings.reminder ? '<button class="row action" data-action="test-reminder">Send Test Notification</button>' : ''}
+      </div>
+      <p class="section-footer">${reminderFooter()}</p>
+    </section>
+    <section class="section">
       <h2 class="section-header">Audio</h2>
       <div class="group">
         ${toggleRow('Read Dutch Aloud', 'autoSpeak')}
@@ -458,7 +716,7 @@ function renderSettings() {
 
 async function backup() {
   const name = `Oefen backup ${dayKey()}.json`;
-  const json = JSON.stringify(store.backup(settings));
+  const json = JSON.stringify(store.backup(settings, profile));
   const file = new File([json], name, { type: 'application/json' });
   if (navigator.canShare?.({ files: [file] })) {
     try {
@@ -516,6 +774,8 @@ function restoreFrom(file) {
         handler: () => {
           store.restore(data);
           restoreSettings(data.settings);
+          if (data.profile) { profile = cleanProfile(data.profile); if (!profile.joined) profile.joined = store.streaks.first || dayKey(); saveProfile(profile); }
+          syncReminders();
           render();
           toast('Progress restored');
         },
@@ -594,9 +854,12 @@ function renderLesson() {
     const streak = store.currentStreak;
     el.innerHTML = `
       <div class="center-screen done">
-        <span class="seal">${icon('seal', { size: 100, stroke: 1.6 })}</span>
+        ${avatarSVG(profile.avatar, { size: 120, mood: 'cheer' })}
         <div><h1>Lesson Complete</h1><div class="cheer">${cheer}</div></div>
         ${stars(session.stars, 40)}
+        ${lesson.streakNews ? `<div class="streak-news">${icon('flame', { size: 26, fill: true, stroke: 0 })}
+          <span><strong>${lesson.streakNews.streak}-day streak!</strong>${lesson.streakNews.milestone
+            ? ` New milestone reached.` : lesson.streakNews.streak === 1 ? ' Come back tomorrow to keep it going.' : ' See you tomorrow.'}</span></div>` : ''}
         <div class="tiles">
           <div class="tile"><span style="color:var(--yellow)">${icon('bolt', { size: 22, fill: true })}</span><div class="value">+${session.xpEarned}</div><div class="label">XP</div></div>
           <div class="tile"><span style="color:var(--green)">${icon('target', { size: 22 })}</span><div class="value">${Math.round(session.accuracy * 100)}%</div><div class="label">Accuracy</div></div>
@@ -951,7 +1214,7 @@ function finishRetry() {
   const { session } = lesson;
   if (session.rewarded === session.retryRound) return;
   session.rewarded = session.retryRound;
-  if (session.fixed > 0) store.addXP(session.fixed * 2);
+  if (session.fixed > 0) { store.addXP(session.fixed * 2); syncReminders(); }
   voice.stop();
   if (!session.reviewItems.length) {
     sfx.play('complete');
@@ -966,7 +1229,13 @@ function finishLesson() {
   if (lesson.didSave) return;
   lesson.didSave = true;
   const { session } = lesson;
+  const firstToday = !store.practicedToday;
   store.recordLesson(session.lesson, session.stars, session.xpEarned);
+  if (firstToday) {
+    const streak = store.currentStreak;
+    lesson.streakNews = { streak, milestone: MILESTONES.includes(streak) };
+  }
+  syncReminders();
   voice.stop();
   sfx.play('complete');
   haptic('success');
@@ -1086,6 +1355,11 @@ for (const type of ['touchend', 'click']) {
 }
 
 document.addEventListener('click', (event) => {
+  // Turning reminders on asks for notification permission, which iPhone only allows during a tap.
+  if (event.target.matches?.('input[data-setting="reminder"]')) {
+    toggleReminder(event.target.checked);
+    return;
+  }
   const target = event.target.closest('[data-action], [data-tab]');
   if (!target || target.disabled) return;
 
@@ -1114,6 +1388,37 @@ document.addEventListener('click', (event) => {
     case 'skip-teaching': voice.stop(); session.skipTeaching(); showPhase(); break;
     case 'review-mistakes': voice.stop(); session.openReview(); showPhase(); haptic(); break;
     case 'retry': voice.stop(); session.startRetry(); showPhase(); haptic(); break;
+    case 'edit-profile': openEditor(); haptic(); break;
+    case 'editor-cancel': closeEditor(false); break;
+    case 'editor-done': closeEditor(true); haptic('success'); break;
+    case 'pick':
+      editorScroll = $('#editor .lesson-body')?.scrollTop || 0;
+      editing.name = $('#profile-name')?.value ?? editing.name;
+      editing.avatar = { ...editing.avatar, [target.dataset.key]: target.dataset.value };
+      renderEditor();
+      haptic();
+      break;
+    case 'shuffle-avatar':
+      editorScroll = $('#editor .lesson-body')?.scrollTop || 0;
+      editing.name = $('#profile-name')?.value ?? editing.name;
+      editing.avatar = randomAvatar();
+      renderEditor();
+      haptic();
+      break;
+    case 'poke': {
+      const av = target.querySelector('.avatar');
+      av?.classList.remove('tap'); void av?.offsetWidth; av?.classList.add('tap');
+      haptic();
+      break;
+    }
+    case 'month':
+      calendarMonth = new Date(calendarMonth.getFullYear(), calendarMonth.getMonth() + +target.dataset.step, 1);
+      renderProfile();
+      haptic();
+      break;
+    case 'test-reminder':
+      reminders.test().then(() => toast('Test sent. It can take a few seconds to arrive.'), (e) => toast(e.message));
+      break;
     case 'show-tips': settings.seenTips = []; saveSettings(); toast('Tips will show again'); break;
     case 'quit': quit(); break;
     case 'done': closeLesson(); break;
@@ -1181,7 +1486,16 @@ document.addEventListener('change', (event) => {
     return;
   }
   const key = t.dataset.setting;
-  if (!key || key === 'speechRate') return;
+  if (!key || key === 'speechRate' || key === 'reminder') return; // the reminder switch is handled on click
+  if (key === 'reminderTime') {
+    if (/^\d{2}:\d{2}$/.test(t.value)) {
+      settings.reminderTime = t.value;
+      saveSettings();
+      syncReminders();
+      render();
+    }
+    return;
+  }
   settings[key] = t.type === 'checkbox' ? t.checked : +t.value;
   saveSettings();
   if (key === 'ignoreSilent') {
@@ -1194,6 +1508,7 @@ document.addEventListener('change', (event) => {
 });
 
 document.addEventListener('keydown', (event) => {
+  if (event.key === 'Enter' && event.target.id === 'profile-name') event.target.blur();
   if (event.key === 'Enter' && event.target.id === 'answer') {
     event.preventDefault();
     check();
@@ -1217,7 +1532,11 @@ document.addEventListener('touchend', (e) => {
 });
 
 // Keep the home screen fresh (streak, daily goal) when coming back to the app.
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && !lesson) render(); });
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState !== 'visible') return;
+  if (!lesson && !editing) render();
+  syncReminders();
+});
 
 // MARK: - Start
 
@@ -1226,6 +1545,7 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 if (!('switch' in HTMLInputElement.prototype)) document.documentElement.classList.add('no-native-switch');
 
 render();
+syncReminders();
 
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
   navigator.serviceWorker.register('sw.js').catch(() => {});
