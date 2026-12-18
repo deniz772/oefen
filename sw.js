@@ -1,6 +1,6 @@
 // Oefen offline support: keeps every file of the app on the phone.
 // When you change any file, raise VERSION (oefen-2, oefen-3, …) so phones pick up the new version.
-const VERSION = 'oefen-7';
+const VERSION = 'oefen-8';
 const STATE_CACHE = 'oefen-state'; // what the reminder notification says (written by the app)
 
 const FILES = [
@@ -99,12 +99,14 @@ self.addEventListener('push', (event) => {
       tag: 'oefen-streak',
       data: { url: './' },
     });
-    if (!practised && self.navigator.setAppBadge) await self.navigator.setAppBadge(1).catch(() => {});
+    // No badge on the icon: iPhone doesn't tell web apps when a notification is swiped away,
+    // so a badge would stay behind after the notification is gone.
   })());
 });
 
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
+  self.navigator.clearAppBadge?.().catch(() => {});
   event.waitUntil((async () => {
     const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
     if (windows.length) return windows[0].focus();

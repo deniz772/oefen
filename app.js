@@ -457,12 +457,13 @@ function reminderState() {
   };
 }
 
-/** After practice or a change: update the server and the notification text, and clear the badge. */
+/** After practice, a change or opening the app: update the server and the notification text, and clear any badge. */
 function syncReminders() {
   const state = reminderState();
   saveNotificationState({ ...state, today: dayKey() });
   if (settings.reminder) reminders.sync(state);
-  if (state.lastPracticeDay) navigator.clearAppBadge?.().catch?.(() => {});
+  // Older versions put a badge on the icon with each reminder; remove any that's left.
+  navigator.clearAppBadge?.()?.catch?.(() => {});
 }
 
 async function toggleReminder(on) {
