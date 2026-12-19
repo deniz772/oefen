@@ -14,7 +14,7 @@ export const AVATAR_OPTIONS = {
   eyes: [['round', 'Round'], ['happy', 'Happy'], ['sparkle', 'Sparkly'], ['wink', 'Wink'], ['sleepy', 'Sleepy']],
   mouth: [['smile', 'Smile'], ['grin', 'Grin'], ['open', 'Oh'], ['tongue', 'Cheeky'], ['calm', 'Calm']],
   accessory: [
-    ['none', 'None'], ['tulip', 'Tulip'], ['cap', 'Cap'], ['beanie', 'Beanie'], ['glasses', 'Glasses'],
+    ['none', 'None'], ['tulip', 'Tulip'], ['sampaguita', 'Sampaguita'], ['salakot', 'Salakot'], ['cap', 'Cap'], ['beanie', 'Beanie'], ['glasses', 'Glasses'],
     ['headphones', 'Headphones'], ['bow', 'Bow'], ['crown', 'Crown'],
   ],
 };
@@ -93,6 +93,16 @@ function accessory(style, body) {
       return `<g class="av-sway"><path d="M60 29 Q58 22 60 16" fill="none" stroke="#2f9e57" stroke-width="3" stroke-linecap="round"/>
         <path d="M60 25 q-8 -1 -10 -8 q8 0 10 6" fill="#3dbb6a"/>
         <path d="M51 6 Q51.5 16 60 17 Q68.5 16 69 6 L64.5 10 L60 4 L55.5 10 Z" fill="#ff3b5c"/></g>`;
+    case 'sampaguita': { // the national flower of the Philippines
+      const petals = [0, 60, 120, 180, 240, 300].map((d) => `<ellipse cx="60" cy="9.5" rx="3.8" ry="6.4" transform="rotate(${d} 60 16)" fill="#fff" stroke="#d9dff0" stroke-width="1"/>`).join('');
+      return `<g class="av-sway"><path d="M60 30 Q58 25 60 20" fill="none" stroke="#2f9e57" stroke-width="3" stroke-linecap="round"/>
+        <path d="M60 28 q-9 0 -11 -7 q8 -1 11 5" fill="#3dbb6a"/><path d="M60 28 q9 0 11 -7 q-8 -1 -11 5" fill="#3dbb6a"/>
+        ${petals}<circle cx="60" cy="16" r="3.4" fill="#ffd34d"/></g>`;
+    }
+    case 'salakot': // a wide woven hat
+      return `<path d="M14 46 Q42 34 57 12 Q60 8 63 12 Q78 34 106 46 Q60 58 14 46 Z" fill="#d9a441"/>
+        <path d="M14 46 Q60 58 106 46 Q60 51 14 46 Z" fill="#a8752a"/>
+        <path d="M33 38 Q60 46 87 38 M45 27 Q60 32 75 27" fill="none" stroke="#b98432" stroke-width="2" stroke-linecap="round"/><circle cx="60" cy="11" r="3.4" fill="#a8752a"/>`;
     case 'cap':
       return `<path d="M29 44 C30 18 90 18 91 44 Z" fill="#e8590c"/><path d="M60 42 L106 45 Q107 52 95 52 L60 48 Z" fill="#c44708"/><circle cx="60" cy="22" r="3" fill="#c44708"/>`;
     case 'beanie':

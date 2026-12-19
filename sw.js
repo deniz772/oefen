@@ -1,6 +1,6 @@
 // Oefen offline support: keeps every file of the app on the phone.
 // When you change any file, raise VERSION (oefen-2, oefen-3, …) so phones pick up the new version.
-const VERSION = 'oefen-8';
+const VERSION = 'oefen-9';
 const STATE_CACHE = 'oefen-state'; // what the reminder notification says (written by the app)
 
 const FILES = [
@@ -9,7 +9,13 @@ const FILES = [
   'styles.css',
   'app.js',
   'engine.js',
-  'course.js',
+  'lang/index.js',
+  'lang/dutch.js',
+  'lang/course-nl.js',
+  'lang/sentences-nl.js',
+  'lang/filipino.js',
+  'lang/course-tl.js',
+  'lang/sentences-tl.js',
   'icons.js',
   'profile.js',
   'reminders.js',
@@ -81,16 +87,17 @@ self.addEventListener('push', (event) => {
     const lead = state.name ? `${state.name}, a` : 'A';
     const streak = state.streak || 0;
     const practised = state.lastPracticeDay === today();
+    const language = state.language || 'Dutch'; // the language you were learning last
     let title, body;
     if (practised) {
       title = `${streak}-day streak`;
-      body = 'You already practised today. Goed gedaan! See you tomorrow.';
+      body = `You already practised today. ${state.praise || 'Goed gedaan!'} See you tomorrow.`;
     } else if (streak > 0) {
       title = `Keep your ${streak}-day streak!`;
-      body = `${lead} few minutes of Dutch is enough to keep it going.`;
+      body = `${lead} few minutes of ${language} is enough to keep it going.`;
     } else {
-      title = 'Tijd om te oefenen!';
-      body = `${lead} few minutes of Dutch today starts a new streak.`;
+      title = state.title || 'Tijd om te oefenen!';
+      body = `${lead} few minutes of ${language} today starts a new streak.`;
     }
     await self.registration.showNotification(title, {
       body,

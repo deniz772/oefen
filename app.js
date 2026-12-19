@@ -1,8 +1,10 @@
-// Oefen — web app for iPhone (Home Screen). Same lessons, rules and design as the iOS app.
+// Oefen — web app for iPhone (Home Screen). Learn Dutch or Filipino from English; switch in Settings.
 import {
-  LEVELS, LEVEL_INFO, levelFor, ProgressStore, LessonSession, instruction, solution, dutchAudio,
-  solutionIsDutch, isCorrect, dayKey, shuffle, tokens, normalize, MILESTONES, parseDay,
+  LEVELS, LEVEL_INFO, levelFor, ProgressStore, LessonSession, instruction, solution, targetAudio,
+  solutionIsTarget, isCorrect, dayKey, shuffle, tokens, normalize, MILESTONES, parseDay,
+  LANG, useLanguage, makeBackup, restoreBackup, isOefenBackup, isMatutoBackup,
 } from './engine.js';
+import { LANGUAGES, DEFAULT_LANGUAGE } from './lang/index.js';
 import { icon } from './icons.js';
 import { AVATAR_OPTIONS, avatarSVG, loadProfile, saveProfile, cleanProfile, randomAvatar } from './profile.js';
 import { reminders, saveNotificationState } from './reminders.js';
@@ -11,6 +13,7 @@ import { reminders, saveNotificationState } from './reminders.js';
 
 const SETTINGS_KEY = 'oefen.settings.v1';
 const DEFAULT_SETTINGS = {
+  language: DEFAULT_LANGUAGE, // the course you're learning: 'nl' Dutch or 'tl' Filipino
   dailyGoal: 20, autoSpeak: true, speechRate: 0.9, speaking: true, sounds: true, haptics: true, unlockAll: false,
   ignoreSilent: true, // play sounds even when the iPhone's Ring/Silent switch is on silent
   reminder: false,     // daily streak reminder (push notification)
@@ -26,7 +29,13 @@ function readJSON(key) {
   try { return JSON.parse(localStorage.getItem(key) || '{}') || {}; } catch { return {}; }
 }
 
-const store = new ProgressStore();
+if (!LANGUAGES[settings.language]) settings.language = DEFAULT_LANGUAGE;
+
+// One progress store per language; `store` is the course you're learning now.
+const stores = Object.fromEntries(Object.keys(LANGUAGES).map((code) => [code, new ProgressStore(code)]));
+let store = stores[settings.language];
+useLanguage(LANGUAGES[settings.language]);
+document.documentElement.dataset.lang = settings.language;
 
 // MARK: - Helpers
 
@@ -80,7 +89,7 @@ function sheet({ title, message, actions }) {
 // - loads the sounds when the app opens (not on the first tap), and tries again if one fails;
 // - only starts or wakes audio during a tap (touchend/click), on every tap, not just the first;
 // - wakes audio from both "suspended" and Safari's own "interrupted" state, which it enters after
-//   switching apps, locking the phone, a call, Siri, the Dutch voice or the microphone;
+//   switching apps, locking the phone, a call, Siri, the voice or the microphone;
 // - starts a fresh audio context when waking fails, or after the microphone was used
 //   (iOS can otherwise keep playing through the quiet earpiece);
 // - keeps the decoded sounds, so a fresh context plays them straight away.
@@ -218,26 +227,43 @@ function haptic(kind = 'tap') {
   if (kind === 'error' || kind === 'success') setTimeout(() => hapticSwitch.click(), kind === 'error' ? 110 : 80);
 }
 
-// MARK: - Dutch voice (speech synthesis, works offline with the iPhone's built-in voices)
+// MARK: - Voice (speech synthesis, works offline with the phone's built-in voices)
+//
+// Each language pack says which voices fit. iPhones have Dutch voices, but no Filipino one, so
+// for Filipino Oefen borrows the closest voice: Indonesian, or else Malay. Those languages have
+// the same five vowels, the same "ng" sound and are read as they're written, so with a few words
+// respelled they come close. The stress can be off, which is why word cards show the stressed syllable.
 
 const voice = {
-  dutch: null,
+  voices: [],
+  real: null, // a voice for the language you're learning
+  near: null, // the closest voice otherwise
   init() {
     if (!('speechSynthesis' in window)) return;
-    const choose = () => {
-      const voices = speechSynthesis.getVoices();
-      const nl = voices.filter((v) => /^nl([-_]|$)/i.test(v.lang));
-      this.dutch = nl.find((v) => /nl[-_]NL/i.test(v.lang) && v.localService) || nl.find((v) => /nl[-_]NL/i.test(v.lang)) || nl[0] || null;
-    };
-    choose();
-    speechSynthesis.addEventListener?.('voiceschanged', choose);
+    const load = () => { this.voices = speechSynthesis.getVoices(); this.choose(); };
+    load();
+    speechSynthesis.addEventListener?.('voiceschanged', load);
   },
+  /** Picks the voices for the current language (again after switching languages). */
+  choose() {
+    const find = (pattern, prefer) => {
+      const list = this.voices.filter((v) => pattern.test(v.lang));
+      const best = prefer ? list.filter((v) => prefer.test(v.lang)) : [];
+      return best.find((v) => v.localService) || best[0] || list.find((v) => v.localService) || list[0] || null;
+    };
+    this.real = find(LANG.voiceLang, LANG.voicePrefer);
+    this.near = null;
+    for (const pattern of LANG.nearVoiceLang || []) this.near ||= find(pattern);
+  },
+  get isReal() { return !!this.real; },
   speak(text, slow = false) {
     if (!('speechSynthesis' in window) || !text) return;
     speechSynthesis.cancel();
-    const u = new SpeechSynthesisUtterance(text);
-    u.lang = 'nl-NL';
-    if (this.dutch) u.voice = this.dutch;
+    const borrowed = !this.real && this.near;
+    const u = new SpeechSynthesisUtterance(borrowed && LANG.respell ? LANG.respell(text) : text);
+    const chosen = this.real || this.near;
+    u.lang = this.real ? LANG.speechLang : chosen ? chosen.lang.replace('_', '-') : (LANG.nearSpeechLang || LANG.speechLang);
+    if (chosen) u.voice = chosen;
     u.rate = settings.speechRate * (slow ? 0.65 : 1);
     speechSynthesis.speak(u);
   },
@@ -245,11 +271,63 @@ const voice = {
 };
 voice.init();
 
-// MARK: - Speech recognition (speaking exercises)
+// MARK: - Speaking exercises
+//
+// Two ways, with the same screen:
+// - 'recognize': the browser writes down what you say and checks it (iPhone dictation knows Dutch;
+//   Chrome and Android know Filipino too).
+// - 'compare': you record yourself, play it next to the example and judge it. Used for Filipino on
+//   iPhone, where speech recognition has no Filipino, and wherever recognition turns out not to work.
 
 const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-const speakingAvailable = !!Recognition;
-const speakingEnabled = () => settings.speaking && speakingAvailable;
+const isApple = /Apple/.test(navigator.vendor || '');
+const defaultSpeakingMode = () => (Recognition && (LANG.recognitionOnApple || !isApple) ? 'recognize' : 'compare');
+let speakingMode = defaultSpeakingMode();
+const speakingEnabled = () => settings.speaking;
+const canRecord = () => !!(navigator.mediaDevices?.getUserMedia && window.MediaRecorder);
+
+// MARK: - Language
+
+/** Switches the course: lessons, progress, voice, colours and texts. Streak, goal and profile stay. */
+function applyLanguage(code) {
+  if (!LANGUAGES[code]) code = DEFAULT_LANGUAGE;
+  if (settings.language !== code) { settings.language = code; saveSettings(); }
+  useLanguage(LANGUAGES[code]);
+  store = stores[code];
+  document.documentElement.dataset.lang = code;
+  voice.stop();
+  voice.choose();
+  speakingMode = defaultSpeakingMode();
+  render();
+}
+
+function chooseLanguage(code) {
+  if (code === store.code) return;
+  applyLanguage(code);
+  haptic();
+}
+
+/** The language switcher on the Learn tab. */
+function languageSheet() {
+  sheet({
+    title: 'I’m Learning',
+    actions: Object.values(LANGUAGES).map((L) => ({
+      label: `${L.flag}  ${L.name}${L.code === store.code ? '  ✓' : ''}`,
+      handler: () => chooseLanguage(L.code),
+    })),
+  });
+}
+
+/** "Dutch", or "Dutch and Filipino" once you've practised both. */
+const learningNames = () => Object.values(LANGUAGES).filter((L) => L.code === store.code || stores[L.code].started).map((L) => L.name).join(' and ');
+
+/** "Lesson 4 of 15 · 120 XP" or "Not started yet". */
+function courseSummary(code) {
+  const s = stores[code];
+  if (!s.started) return 'Not started yet';
+  const done = LANGUAGES[code].lessons.filter((l) => s.isCompleted(l)).length;
+  return `${done} of ${LANGUAGES[code].lessons.length} lessons · ${s.courseXP} XP`;
+}
 
 // MARK: - Tabs
 
@@ -266,7 +344,7 @@ function render() {
 
 function nextUp() {
   const lesson = store.nextLesson(settings.unlockAll);
-  if (lesson) return { kind: 'lesson', lesson, title: lesson.title, subtitle: `${LEVEL_INFO[lesson.difficulty].title} · ${lesson.dutchTitle}` };
+  if (lesson) return { kind: 'lesson', lesson, title: lesson.title, subtitle: `${LEVEL_INFO[lesson.difficulty].title} · ${lesson.nativeTitle}` };
   const level = store.bestPracticeLevel(settings.unlockAll);
   if (level) {
     const round = store.practiceRounds(level.difficulty) + 1;
@@ -285,7 +363,7 @@ if (!profile.joined) {
 
 function greeting() {
   const hour = new Date().getHours();
-  return hour < 12 ? 'Goedemorgen' : hour < 18 ? 'Goedemiddag' : 'Goedenavond';
+  return LANG.greeting(hour);
 }
 
 /** The line under the greeting: done today, streak at risk, or start one. */
@@ -336,7 +414,7 @@ function renderProfile() {
     <div class="profile-hero">
       <button class="hero-avatar" data-action="poke" aria-label="Your avatar">${avatarSVG(profile.avatar, { size: 132 })}</button>
       <h1>${profile.name ? esc(profile.name) : 'Learner'}</h1>
-      <p>${joined ? `Learning Dutch since ${joined}` : 'Learning Dutch'}</p>
+      <p>${joined ? `Learning ${learningNames()} since ${joined}` : `Learning ${learningNames()}`}</p>
       <button class="pill" data-action="edit-profile">${icon('settings', { size: 16 })}Edit Profile</button>
     </div>
     <section class="section">
@@ -375,7 +453,7 @@ function renderProfile() {
         <div class="ms ${s.longest >= m ? 'got' : ''}" aria-label="${m}-day streak${s.longest >= m ? ', reached' : ''}">
           <span class="ms-badge">${icon('flame', { size: 22, fill: true, stroke: 0 })}<b>${m}</b></span>
           <small>${m} days</small></div>`).join('')}</div>
-      <p class="section-footer">${next ? `Next milestone: a ${next}-day streak. ${next - s.current > 0 && s.current > 0 ? `${plural(next - s.current, 'day', 'days')} to go.` : ''}` : 'You reached every milestone. Indrukwekkend!'}</p>
+      <p class="section-footer">${next ? `Next milestone: a ${next}-day streak. ${next - s.current > 0 && s.current > 0 ? `${plural(next - s.current, 'day', 'days')} to go.` : ''}` : `You reached every milestone. ${LANG.everyMilestone}`}</p>
     </section>`;
 }
 
@@ -454,14 +532,20 @@ function reminderState() {
     lastPracticeDay: s.practisedToday ? dayKey() : null,
     streak: s.current,
     name: profile.name,
+    language: LANG.name,       // the notification says "a few minutes of Dutch/Filipino"
+    praise: LANG.doneToday,    // "Goed gedaan!" or "Magaling!"
+    title: LANG.reminderTitle, // "Tijd om te oefenen!" or "Oras na para magsanay!"
   };
 }
+
+/** The server only needs the time and whether you practised; the words stay on the phone. */
+const serverState = ({ time, lastPracticeDay, streak }) => ({ time, lastPracticeDay, streak });
 
 /** After practice, a change or opening the app: update the server and the notification text, and clear any badge. */
 function syncReminders() {
   const state = reminderState();
   saveNotificationState({ ...state, today: dayKey() });
-  if (settings.reminder) reminders.sync(state);
+  if (settings.reminder) reminders.sync(serverState(state));
   // Older versions put a badge on the icon with each reminder; remove any that's left.
   navigator.clearAppBadge?.()?.catch?.(() => {});
 }
@@ -476,7 +560,7 @@ async function toggleReminder(on) {
     return;
   }
   try {
-    await reminders.enable(reminderState());
+    await reminders.enable(serverState(reminderState()));
     settings.reminder = true;
     saveSettings();
     toast(`Reminder set for ${settings.reminderTime}`);
@@ -517,7 +601,7 @@ function renderLearn() {
         : s > 0 ? stars(s) : '<span class="start-link">Start</span>';
       return `<button class="row with-icon" data-action="lesson" data-id="${lesson.id}" ${open ? '' : 'disabled'}>
         <span class="badge bg-${open ? info.tint : 'gray'}">${icon(lesson.symbol, { size: 20 })}</span>
-        <span class="text"><div class="title">${esc(lesson.title)}</div><div class="subtitle">${esc(lesson.dutchTitle)}</div></span>
+        <span class="text"><div class="title">${esc(lesson.title)}</div><div class="subtitle">${esc(lesson.nativeTitle)}</div></span>
         ${trailing}</button>`;
     }).join('');
     const roundsText = rounds === 0 ? 'New sentences every round' : rounds === 1 ? '1 round done' : `${rounds} rounds done`;
@@ -530,7 +614,7 @@ function renderLearn() {
       : !practiceOpen ? 'Finish every lesson in this level to unlock endless practice with new sentences.' : '';
     return `<section class="section">
       <h2 class="section-header plain"><span class="c-${info.tint}" style="display:inline-flex;gap:5px;align-items:center">${icon(info.icon, { size: 15, stroke: 2.4 })}${info.title}</span>
-        <span>${info.dutch}</span><span class="count">${store.completedCount(level)}/${level.lessons.length}</span></h2>
+        <span>${info.native}</span><span class="count">${store.completedCount(level)}/${level.lessons.length}</span></h2>
       <div class="group">${rows}${practice}</div>
       ${footer ? `<p class="section-footer">${footer}</p>` : ''}
     </section>`;
@@ -539,8 +623,11 @@ function renderLearn() {
   $('#learn').innerHTML = `
     <header class="navbar">
       <button class="nav-avatar" data-tab="profile" aria-label="Your profile">${avatarSVG(profile.avatar, { size: 32, still: true, label: 'Your profile' })}</button>
-      <h1 class="wordmark" style="margin:0;font-size:24px">oefen<span class="dot">.</span></h1>
-      <span class="right streak ${store.practicedToday ? 'active' : ''}" aria-label="${streak} day streak">${icon('flame', { size: 17, fill: true, stroke: 0 })}${streak}</span>
+      <h1 class="wordmark" style="margin:0;font-size:24px">${LANG.brand}<span class="dot">.</span></h1>
+      <span class="right left-group">
+        <button class="lang-pill" data-action="language-sheet" aria-label="Learning ${LANG.name}. Change language"><span class="f" aria-hidden="true">${LANG.flag}</span>${icon('chevronDown', { size: 12, stroke: 2.6 })}</button>
+        <span class="streak ${store.practicedToday ? 'active' : ''}" aria-label="${streak} day streak">${icon('flame', { size: 17, fill: true, stroke: 0 })}${streak}</span>
+      </span>
     </header>
     ${profile.name ? '' : `<section class="section"><button class="card setup-card" data-action="edit-profile">
         ${avatarSVG(profile.avatar, { size: 56 })}
@@ -638,6 +725,16 @@ function renderSettings() {
   $('#settings').innerHTML = `
     <h1 class="large-title">Settings</h1>
     <section class="section" style="margin-top:8px">
+      <h2 class="section-header">I’m Learning</h2>
+      <div class="group">${Object.values(LANGUAGES).map((L) => `
+        <button class="row with-icon" data-action="language" data-code="${L.code}" aria-pressed="${L.code === store.code}">
+          <span class="flag" aria-hidden="true">${L.flag}</span>
+          <span class="text"><div class="title">${L.name}</div><div class="subtitle">${courseSummary(L.code)}</div></span>
+          ${L.code === store.code ? `<span class="check">${icon('check', { size: 20, stroke: 2.6, label: 'Selected' })}</span>` : ''}</button>`).join('')}
+      </div>
+      <p class="section-footer">Each language keeps its own lessons and progress. Your streak, daily goal and profile count both.</p>
+    </section>
+    <section class="section">
       <div class="group"><label class="row"><span class="text">Daily Goal</span>
         <select class="picker" data-setting="dailyGoal">${goals.map(([xp, name]) =>
           `<option value="${xp}" ${settings.dailyGoal === xp ? 'selected' : ''}>${name} · ${xp} XP</option>`).join('')}</select></label></div>
@@ -665,19 +762,19 @@ function renderSettings() {
     <section class="section">
       <h2 class="section-header">Audio</h2>
       <div class="group">
-        ${toggleRow('Read Dutch Aloud', 'autoSpeak')}
+        ${toggleRow(`Read ${LANG.name} Aloud`, 'autoSpeak')}
         <div class="row slider-row"><div>Speaking Speed</div>
           <div class="line">${icon('slow', { size: 20 })}<input type="range" min="0.6" max="1.1" step="0.05" value="${settings.speechRate}" data-setting="speechRate" aria-label="Speaking speed">${icon('bolt', { size: 18 })}</div></div>
         <button class="row action" data-action="test-voice">Test Voice</button>
       </div>
-      ${voice.dutch || !('speechSynthesis' in window) ? '' : '<p class="section-footer">For a nicer Dutch voice, download one in Settings › Accessibility › Spoken Content › Voices › Dutch.</p>'}
+      ${voice.isReal || !('speechSynthesis' in window) ? '' : `<p class="section-footer">${esc(LANG.voiceTip)}</p>`}
     </section>
     <section class="section">
       <h2 class="section-header">Speaking</h2>
       <div class="group">${toggleRow('Speaking Exercises', 'speaking')}</div>
-      <p class="section-footer">${speakingAvailable
-        ? 'Read Dutch sentences aloud and get feedback on your pronunciation. Needs an internet connection and Dictation turned on (Settings › General › Keyboard).'
-        : 'Speech recognition isn’t available here, so speaking exercises are left out.'}</p>
+      <p class="section-footer">${speakingMode === 'recognize'
+        ? esc(LANG.speakingTip)
+        : `Read ${LANG.name} sentences aloud, then play your recording next to the example. Recordings stay on this device and are gone after the exercise.${LANG.recognitionOnApple && Recognition ? ' For automatic feedback, turn on Dictation in Settings › General › Keyboard.' : ''}`}</p>
     </section>
     <section class="section">
       <h2 class="section-header">Feedback</h2>
@@ -686,14 +783,14 @@ function renderSettings() {
         <button class="row action" data-action="test-sound">Test Sound Effects</button>
         ${toggleRow('Haptics', 'haptics')}</div>
       <p class="section-footer">${settings.ignoreSilent
-        ? 'Sounds and the Dutch voice play even when your iPhone is on silent, at media volume (the side buttons). Music from other apps may pause while you practise.'
+        ? 'Sounds and the voice play even when your iPhone is on silent, at media volume (the side buttons). Music from other apps may pause while you practise.'
         : 'Sound effects stay quiet when your iPhone is on silent, and mix with music from other apps.'}</p>
     </section>
     <section class="section">
       <h2 class="section-header">Lessons</h2>
       <div class="group">${toggleRow('Unlock All Lessons', 'unlockAll')}
         <button class="row action" data-action="show-tips">Show Exercise Tips Again</button></div>
-      <p class="section-footer">Already know some Dutch? Skip ahead to any level. Each exercise type explains itself the first time you see it.</p>
+      <p class="section-footer">Already know some ${LANG.name}? Skip ahead to any level. Each exercise type explains itself the first time you see it.</p>
     </section>
     <section class="section">
       <h2 class="section-header">Backup</h2>
@@ -704,12 +801,12 @@ function renderSettings() {
       <p class="section-footer">Your progress is saved on this iPhone. A backup is one small file. Save it to Files or iCloud Drive now and then, so you can restore it if you remove the app or switch phones.</p>
     </section>
     <section class="section">
-      <div class="group"><button class="row destructive" data-action="reset">Reset Progress</button></div>
+      <div class="group"><button class="row destructive" data-action="reset">Reset ${LANG.name} Progress</button></div>
     </section>
     <section class="section">
       <div class="group"><div class="row"><span class="text">Version</span><span class="detail">1.0 (web)</span></div></div>
     </section>
-    <div class="footer-mark"><span class="wordmark" style="font-size:18px">oefen<span class="dot">.</span></span></div>
+    <div class="footer-mark"><span class="wordmark" style="font-size:18px">${LANG.brand}<span class="dot">.</span></span></div>
     <input type="file" id="restore-file" accept=".json,application/json" hidden>`;
 }
 
@@ -717,7 +814,7 @@ function renderSettings() {
 
 async function backup() {
   const name = `Oefen backup ${dayKey()}.json`;
-  const json = JSON.stringify(store.backup(settings, profile));
+  const json = JSON.stringify(makeBackup(settings, profile));
   const file = new File([json], name, { type: 'application/json' });
   if (navigator.canShare?.({ files: [file] })) {
     try {
@@ -745,6 +842,8 @@ function restoreSettings(saved) {
     settings[key] = ok ? value : fallback;
   }
   if (![10, 20, 30, 50].includes(settings.dailyGoal)) settings.dailyGoal = DEFAULT_SETTINGS.dailyGoal;
+  // Backups from before Filipino was added don't say which language: keep the one you're learning.
+  if (!LANGUAGES[saved.language]) settings.language = store.code;
   settings.speechRate = Math.min(1.1, Math.max(0.6, settings.speechRate));
   saveSettings();
   applyAudioSession(); // silent mode from the backup takes effect right away
@@ -757,28 +856,44 @@ function restoreFrom(file) {
     let data;
     try {
       data = JSON.parse(reader.result);
-      if (data?.app !== 'Oefen' || !data.progress) throw new Error();
+      if (!(isOefenBackup(data) || isMatutoBackup(data)) || !data.progress) throw new Error();
       if (data.format > 1) {
-        toast('This backup is from a newer version of Oefen. Update the app first.');
+        toast(`This backup is from a newer version of ${data.app}. Update the app first.`);
         return;
       }
     } catch {
-      toast('That file isn’t an Oefen backup.');
+      toast('That file isn’t an Oefen or Matuto backup.');
       return;
     }
     const when = data.exportedAt ? new Date(data.exportedAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }) : 'an earlier date';
+    const matuto = isMatutoBackup(data);
+    // Which courses the file has: a Matuto backup is Filipino; older Oefen backups are only Dutch.
+    const codes = matuto ? ['tl'] : data.courses && typeof data.courses === 'object' ? Object.keys(data.courses).filter((c) => LANGUAGES[c]) : ['nl'];
+    if (!codes.includes('nl') && !matuto) codes.unshift('nl');
+    const names = codes.map((c) => LANGUAGES[c].name);
+    const kept = Object.keys(LANGUAGES).filter((c) => !codes.includes(c)).map((c) => LANGUAGES[c].name);
+    const message = kept.length
+      ? `Your ${names.join(' and ')} progress will be replaced with the ${matuto ? 'Matuto ' : ''}backup from ${when}. Your ${kept.join(' and ')} progress stays as it is.`
+      : `Your current progress will be replaced with the backup from ${when}.`;
     sheet({
       title: 'Restore this backup?',
-      message: `Your current progress will be replaced with the backup from ${when}.`,
+      message,
       actions: [{
         label: 'Restore', destructive: true,
         handler: () => {
-          store.restore(data);
-          restoreSettings(data.settings);
-          if (data.profile) { profile = cleanProfile(data.profile); if (!profile.joined) profile.joined = store.streaks.first || dayKey(); saveProfile(profile); }
+          let restored;
+          try { restored = restoreBackup(data); } catch { toast('That file isn’t an Oefen or Matuto backup.'); return; }
+          if (matuto) {
+            // Only the Filipino progress comes from Matuto; your settings and profile stay. Switch to it to see it.
+            settings.language = 'tl';
+            saveSettings();
+          } else {
+            restoreSettings(data.settings);
+            if (data.profile) { profile = cleanProfile(data.profile); if (!profile.joined) profile.joined = store.streaks.first || dayKey(); saveProfile(profile); }
+          }
+          applyLanguage(settings.language);
           syncReminders();
-          render();
-          toast('Progress restored');
+          toast(restored.length === Object.keys(LANGUAGES).length ? 'Progress restored' : `${restored.map((c) => LANGUAGES[c].name).join(' and ')} progress restored`);
         },
       }],
     });
@@ -806,6 +921,7 @@ function startLesson(lessonData) {
 
 function closeLesson() {
   stopRecognition();
+  dropRecording();
   voice.stop();
   const el = $('#lesson');
   lesson = null;
@@ -834,7 +950,7 @@ function renderLesson() {
     el.innerHTML = `${header}
       <div class="center-screen intro">
         <span class="badge bg-${tintFor(l.difficulty)}">${icon(l.symbol, { size: 34 })}</span>
-        <div><h1>${esc(l.title)}</h1><div class="sub">${esc(l.dutchTitle)}</div></div>
+        <div><h1>${esc(l.title)}</h1><div class="sub">${esc(l.nativeTitle)}</div></div>
         ${l.tip ? `<div class="tip"><div class="tip-head">${icon('bulb', { size: 18 })}Tip</div>${markdown(l.tip)}</div>` : ''}
         ${introPlan(session)}
       </div>
@@ -851,7 +967,7 @@ function renderLesson() {
   }
 
   if (session.phase === 'finished') {
-    const cheer = session.stars === 3 ? 'Perfect! Uitstekend!' : session.stars === 2 ? 'Goed gedaan!' : 'Lesson complete — keep going!';
+    const cheer = session.stars === 3 ? LANG.cheerPerfect : session.stars === 2 ? LANG.cheerGood : 'Lesson complete — keep going!';
     const streak = store.currentStreak;
     el.innerHTML = `
       <div class="center-screen done">
@@ -913,19 +1029,23 @@ function introPlan(session) {
     </ol>`;
 }
 
-/** A sentence has its own word order to learn; "de krant" or "dank je wel" is a word. */
-const isSentence = (card) => /[.?!]$/.test(card.nl.trim()) || card.nl.split(' ').length > 3;
+/** A sentence has its own word order to learn; "de krant" or "magandang umaga" is a word. */
+const isSentence = (card) => /[.?!]$/.test(card.t.trim()) || card.t.split(' ').length > 3;
 const ARTICLE = /^(de|het) /i;
+/** "sa-LA-mat" → sa·LA·mat with the strong syllable in bold. */
+const syllables = (say) => say.split(' ').map((w) => w.split('-').map((x) => (x.length && x === x.toUpperCase() ? `<b>${esc(x)}</b>` : esc(x))).join('·')).join(' ');
 
 function teachScreen(session) {
   const card = session.teachCard;
   const i = session.teachIndex, n = session.teach.length;
   const sentence = isSentence(card);
   const last = i === n - 1;
-  const article = !sentence && ARTICLE.test(card.nl) ? card.nl.split(' ')[0].toLowerCase() : null;
-  const words = sentence ? tokens(card.nl) : [];
-  // Leave out alternatives that only drop the article ("de naam" → "naam"): the article note covers that.
-  const also = (card.also || []).filter((a) => ![card.nl, card.nl.replace(ARTICLE, '')].some((x) => normalize(x) === normalize(a)));
+  const words = sentence ? tokens(card.t) : [];
+  // Dutch: learn "de" or "het" with the word. Alternatives that only drop it are covered by that note.
+  const article = LANG.articles && !sentence && ARTICLE.test(card.t) ? card.t.split(' ')[0].toLowerCase() : null;
+  const plain = article ? card.t.replace(ARTICLE, '') : card.t;
+  // A couple of alternatives are enough to show; the exercises accept them all.
+  const also = (card.also || []).filter((a) => ![card.t, plain].some((x) => normalize(x) === normalize(a))).slice(0, 3);
 
   return `<div class="lesson-header">
       <button class="close" data-action="quit" aria-label="Close lesson">${icon('x', { size: 22, stroke: 2.6 })}</button>
@@ -935,17 +1055,19 @@ function teachScreen(session) {
     <div class="dots" aria-hidden="true">${session.teach.map((_, k) => `<i class="${k === i ? 'on' : k < i ? 'done' : ''}"></i>`).join('')}</div>
     <div class="lesson-body"><div class="teach-card" data-swipe>
       <div class="eyebrow">${sentence ? 'New sentence' : 'New word'}</div>
-      <div class="teach-nl">
-        <button class="speak-btn medium" data-action="say" data-text="${esc(card.nl)}" aria-label="Play audio">${icon('speaker', { size: 26 })}</button>
-        <span lang="nl">${esc(card.nl)}</span>
+      <div class="teach-t">
+        <button class="speak-btn medium" data-action="say" data-text="${esc(card.t)}" aria-label="Play audio">${icon('speaker', { size: 26 })}</button>
+        <span lang="${LANG.code}">${esc(card.t)}</span>
       </div>
+      ${card.say ? `<div class="teach-say" aria-label="Say: ${esc(card.say)}">${syllables(card.say)}</div>` : ''}
       <div class="teach-en">${esc(card.en)}</div>
       ${sentence ? `<div class="teach-section">
           <div class="teach-label">Tap a word to hear it</div>
-          <div class="bank">${words.map((w) => `<button class="tile-word" data-action="say" data-text="${esc(w)}" lang="nl">${esc(w)}</button>`).join('')}</div>
-        </div>` : `<div class="teach-section"><button class="text-button" data-action="say-slow" data-text="${esc(card.nl)}">${icon('slow', { size: 20 })}Hear it slowly</button></div>`}
+          <div class="bank">${words.map((w) => `<button class="tile-word" data-action="say" data-text="${esc(w)}" lang="${LANG.code}">${esc(w)}</button>`).join('')}</div>
+        </div>` : `<div class="teach-section"><button class="text-button" data-action="say-slow" data-text="${esc(card.t)}">${icon('slow', { size: 20 })}Hear it slowly</button></div>`}
       ${article ? `<p class="teach-note">${icon('bulb', { size: 16 })}<span>Learn <strong>${article}</strong> together with the word. Dutch nouns take either <em>de</em> or <em>het</em>, and there's no rule that always works.</span></p>` : ''}
-      ${also.length ? `<p class="teach-note">${icon('check', { size: 16 })}<span>Also correct: ${also.map((a) => `<em>${esc(a)}</em>`).join(', ')}</span></p>` : ''}
+      ${card.lit ? `<p class="teach-note">${icon('quote', { size: 16 })}<span>Word for word: “${esc(card.lit)}”</span></p>` : ''}
+      ${also.length ? `<p class="teach-note">${icon('check', { size: 16 })}<span>Also correct: ${also.map((a) => `<em>${esc(a.replace(/\.$/, ''))}</em>`).join(', ')}</span></p>` : ''}
     </div></div>
     <div class="lesson-footer teach-footer">
       ${i > 0 ? '<button class="text-button secondary" data-action="previous-card">Back</button>' : ''}
@@ -981,23 +1103,23 @@ function reviewItem({ exercise: ex, given, confused }) {
     const cards = confused?.length ? confused : ex.pairs;
     return `<li class="review-item">
         <div class="eyebrow">Matching pairs · you mixed these up</div>
-        ${cards.map((c) => `<div class="pair">${say(c.nl)}<span lang="nl"><strong>${esc(c.nl)}</strong></span><span class="eq">=</span><span>${esc(c.en)}</span></div>`).join('')}
+        ${cards.map((c) => `<div class="pair">${say(c.t)}<span lang="${LANG.code}"><strong>${esc(c.t)}</strong></span><span class="eq">=</span><span>${esc(c.en)}</span></div>`).join('')}
       </li>`;
   }
   let question;
   if (ex.kind === 'choice' || ex.kind === 'build') {
-    question = ex.promptIsDutch ? `<div class="q">${say(ex.prompt)}<span lang="nl">${esc(ex.prompt)}</span></div>` : `<div class="q">“${esc(ex.prompt)}”</div>`;
+    question = ex.promptIsTarget ? `<div class="q">${say(ex.prompt)}<span lang="${LANG.code}">${esc(ex.prompt)}</span></div>` : `<div class="q">“${esc(ex.prompt)}”</div>`;
   } else if (ex.kind === 'translate') {
     question = `<div class="q">“${esc(ex.english)}”</div>`;
   } else {
-    question = `<div class="q">${say(ex.dutch)}<span>${ex.kind === 'listen' ? 'Listen again' : esc(ex.english)}</span></div>`;
+    question = `<div class="q">${say(ex.target)}<span>${ex.kind === 'listen' ? 'Listen again' : esc(ex.english)}</span></div>`;
   }
   const right = solution(ex);
   return `<li class="review-item">
       <div class="eyebrow">${instruction(ex)}</div>
       ${question}
       <div class="answer-row wrong">${icon('xCircle', { size: 18 })}<span><small>Your answer</small>${given ? `<s>${esc(given)}</s>` : '<em>(nothing)</em>'}</span></div>
-      <div class="answer-row right">${icon('checkCircle', { size: 18 })}<span><small>Correct answer</small>${esc(right)}</span>${solutionIsDutch(ex) ? say(right) : ''}</div>
+      <div class="answer-row right">${icon('checkCircle', { size: 18 })}<span><small>Correct answer</small>${esc(right)}</span>${solutionIsTarget(ex) ? say(right) : ''}</div>
     </li>`;
 }
 
@@ -1007,7 +1129,7 @@ function retryDoneScreen(session) {
   if (!left) {
     return `<div class="center-screen done">
         <span class="seal">${icon('seal', { size: 100, stroke: 1.6 })}</span>
-        <div><h1>All Fixed</h1><div class="cheer">Uitstekend! You got ${all === 1 ? 'it' : `all ${all}`} right this time.</div></div>
+        <div><h1>All Fixed</h1><div class="cheer">${LANG.allFixed} You got ${all === 1 ? 'it' : `all ${all}`} right this time.</div></div>
         <div class="tiles single"><div class="tile"><span style="color:var(--yellow)">${icon('bolt', { size: 22, fill: true })}</span><div class="value">+${session.fixed * 2}</div><div class="label">XP</div></div></div>
       </div>
       <div class="bottom"><button class="primary" data-action="done">Continue</button></div>`;
@@ -1024,21 +1146,21 @@ function retryDoneScreen(session) {
 }
 
 const TIPS = {
-  choice: 'Pick the answer that means the same. Tap the speaker to hear the Dutch.',
-  translate: 'Type it in Dutch. Small typos are forgiven, and accents are optional.',
+  choice: 'Pick the answer that means the same. Tap the speaker to hear it read aloud.',
+  get translate() { return LANG.translateTip; },
   build: 'Tap the words in the right order. Tap a word in your answer to send it back.',
   listen: 'Listen and type exactly what you hear. Tap the tortoise to hear it slowly.',
-  match: 'Tap a Dutch word, then the English word with the same meaning.',
-  speak: 'Tap the speaker to hear the sentence, then tap the microphone and say it out loud.',
+  get match() { return `Tap a ${LANG.name} word, then the English word with the same meaning.`; },
+  speak: 'Hear the sentence, then tap the microphone and say it out loud.',
 };
 
 function coachTip(ex) {
   return `<div class="coach" role="note">${icon('bulb', { size: 18 })}<span><strong>How this works:</strong> ${TIPS[ex.kind]}</span></div>`;
 }
 
-function promptCard(text, isDutch) {
-  return `<div class="prompt">${isDutch ? `<button class="speak-btn" data-action="say" data-text="${esc(text)}" aria-label="Play audio">${icon('speaker', { size: 20 })}</button>` : ''}
-    <span class="t">${isDutch ? esc(text) : `“${esc(text)}”`}</span></div>`;
+function promptCard(text, isTarget) {
+  return `<div class="prompt">${isTarget ? `<button class="speak-btn" data-action="say" data-text="${esc(text)}" aria-label="Play audio">${icon('speaker', { size: 20 })}</button>` : ''}
+    <span class="t">${isTarget ? esc(text) : `“${esc(text)}”`}</span></div>`;
 }
 
 function exerciseBody(ex) {
@@ -1055,18 +1177,18 @@ function exerciseBody(ex) {
         return `<button class="option ${state}" data-action="choose" data-i="${i}" ${locked ? 'disabled' : ''} aria-pressed="${option === draft.choice}">
           <span class="t">${esc(option)}</span>${mark}</button>`;
       }).join('');
-      return `${promptCard(ex.prompt, ex.promptIsDutch)}<div class="options">${options}</div>`;
+      return `${promptCard(ex.prompt, ex.promptIsTarget)}<div class="options">${options}</div>`;
     }
     case 'translate':
     case 'listen': {
       const top = ex.kind === 'translate' ? promptCard(ex.english, false)
         : `<div class="listen-buttons">
-            <button class="speak-btn big" data-action="say" data-text="${esc(ex.dutch)}" aria-label="Play audio">${icon('speaker', { size: 36 })}</button>
-            <button class="speak-btn medium" data-action="say-slow" data-text="${esc(ex.dutch)}" aria-label="Play slowly">${icon('slow', { size: 26 })}</button></div>`;
+            <button class="speak-btn big" data-action="say" data-text="${esc(ex.target)}" aria-label="Play audio">${icon('speaker', { size: 36 })}</button>
+            <button class="speak-btn medium" data-action="say-slow" data-text="${esc(ex.target)}" aria-label="Play slowly">${icon('slow', { size: 26 })}</button></div>`;
       return `${top}
-        <input class="field" id="answer" type="text" placeholder="Type in Dutch" value="${esc(draft.text)}" ${locked ? 'disabled' : ''}
-          autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false" enterkeyhint="done" lang="nl">
-        <p class="note">Accents and capital letters are optional.</p>`;
+        <input class="field" id="answer" type="text" placeholder="Type in ${LANG.name}" value="${esc(draft.text)}" ${locked ? 'disabled' : ''}
+          autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false" enterkeyhint="done" lang="${LANG.code}">
+        <p class="note">${LANG.typingNote}</p>`;
     }
     case 'build': {
       const builtIds = new Set(draft.built.map((t) => t.id));
@@ -1074,47 +1196,59 @@ function exerciseBody(ex) {
       const bank = ex.tiles.map((t) => builtIds.has(t.id)
         ? `<span class="tile-word used" aria-hidden="true">${esc(t.text)}</span>`
         : `<button class="tile-word" data-action="build" data-id="${t.id}" ${locked ? 'disabled' : ''}>${esc(t.text)}</button>`).join('');
-      return `${promptCard(ex.prompt, ex.promptIsDutch)}
+      return `${promptCard(ex.prompt, ex.promptIsTarget)}
         <div class="answer-area" aria-label="Your answer">${built}${draft.built.length ? '' : '<span class="hint">Tap the words below</span>'}</div>
         <div class="bank">${bank}</div>`;
     }
     case 'match': {
-      const m = lesson.match ||= { dutch: shuffle(ex.pairs), english: shuffle(ex.pairs), selDutch: null, selEnglish: null, matched: new Set(), wrong: null, wrongTaps: 0, confused: new Set() };
+      const m = lesson.match ||= { target: shuffle(ex.pairs), english: shuffle(ex.pairs), selTarget: null, selEnglish: null, matched: new Set(), wrong: null, wrongTaps: 0, confused: new Set() };
       const item = (card, side) => {
-        const key = card.nl;
+        const key = card.t;
         let state = '';
         if (m.matched.has(key)) state = 'matched';
         else if (m.wrong && m.wrong[side] === key) state = 'wrong';
-        else if ((side === 'nl' ? m.selDutch : m.selEnglish) === key) state = 'selected';
-        return `<button class="match-item ${state}" data-action="match" data-side="${side}" data-key="${esc(key)}" ${state === 'matched' || locked ? 'disabled' : ''}>${esc(side === 'nl' ? card.nl : card.en)}</button>`;
+        else if ((side === 't' ? m.selTarget : m.selEnglish) === key) state = 'selected';
+        return `<button class="match-item ${state}" data-action="match" data-side="${side}" data-key="${esc(key)}" ${state === 'matched' || locked ? 'disabled' : ''}>${esc(side === 't' ? card.t : card.en)}</button>`;
       };
-      return `<div class="match"><div class="col">${m.dutch.map((c) => item(c, 'nl')).join('')}</div>
+      return `<div class="match"><div class="col">${m.target.map((c) => item(c, 't')).join('')}</div>
         <div class="col">${m.english.map((c) => item(c, 'en')).join('')}</div></div>`;
     }
-    case 'speak': {
-      const rec = lesson.rec;
-      const recording = rec.state === 'recording';
-      const blocked = rec.state === 'denied';
-      const placeholder = {
-        unavailable: 'Speech recognition isn’t available right now. Try again, or skip for now.',
-        offline: 'Speaking exercises need an internet connection. Try again, or skip for now.',
-        denied: 'Allow the microphone for Oefen, and turn on Dictation in Settings › General › Keyboard, to practise speaking.',
-      }[rec.state] || (recording ? '…' : 'Tap the microphone and read the sentence aloud.');
-      return `${promptCard(ex.dutch, true)}<p class="prompt-sub">${esc(ex.english)}</p>
-        <div class="speak-area">
-          <button class="mic ${recording ? 'recording' : ''}" data-action="mic" ${locked || blocked ? 'disabled' : ''} aria-label="${recording ? 'Stop recording' : 'Start recording'}">
-            <span>${icon(recording ? 'wave' : 'mic', { size: 38, stroke: 2.2 })}</span></button>
-          <div class="heard" aria-live="polite">
-            ${recording || draft.text ? `<div class="label ${recording ? 'live' : ''}">${recording ? 'Listening…' : 'You said'}</div>` : ''}
-            <div class="text ${draft.text ? '' : 'placeholder'}">${esc(draft.text || placeholder)}</div></div>
-          <button class="text-button secondary" data-action="skip-speaking" ${locked ? 'disabled' : ''}>Can’t speak now</button>
-        </div>`;
-    }
+    case 'speak': return speakBody(ex, locked, draft);
   }
   return '';
 }
 
-const PRAISE = ['Nice!', 'Goed zo!', 'Great job!', 'Uitstekend!', 'Perfect!', 'Heel goed!'];
+function speakBody(ex, locked, draft) {
+  const rec = lesson.rec;
+  const recording = rec.state === 'recording';
+  const compare = speakingMode === 'compare';
+  const hint = {
+    unavailable: 'That didn’t work. Try again, or skip for now.',
+    offline: 'Speech recognition needs an internet connection. Try again, or skip for now.',
+    nomic: 'Oefen can’t use the microphone here. Say the sentence out loud after the voice, then judge it yourself.',
+  }[rec.state];
+  let heard;
+  if (recording) {
+    heard = `<div class="label live">Listening…</div><div class="text ${draft.text ? '' : 'placeholder'}">${esc(draft.text || (compare ? 'Tap again when you’re done.' : '…'))}</div>`;
+  } else if (rec.url) {
+    heard = `<div class="compare">
+        <button class="pill" data-action="say" data-text="${esc(ex.target)}">${icon('speaker', { size: 18 })}Example</button>
+        <button class="pill" data-action="play-recording">${icon('person', { size: 18 })}You</button></div>
+      <div class="text placeholder">Do they sound alike?</div>`;
+  } else if (draft.text) {
+    heard = `<div class="label">You said</div><div class="text">${esc(draft.text)}</div>`;
+  } else {
+    heard = `<div class="text placeholder">${hint || 'Tap the microphone and read the sentence aloud.'}</div>`;
+  }
+  return `${promptCard(ex.target, true)}<p class="prompt-sub">${esc(ex.english)}</p>
+    <div class="speak-area">
+      ${rec.state === 'nomic' ? '' : `<button class="mic ${recording ? 'recording' : ''}" data-action="mic" ${locked || rec.state === 'starting' ? 'disabled' : ''} aria-label="${recording ? 'Stop recording' : rec.url ? 'Record again' : 'Start recording'}">
+        <span>${icon(recording ? 'wave' : 'mic', { size: 38, stroke: 2.2 })}</span></button>`}
+      <div class="heard" aria-live="polite">${heard}</div>
+      <button class="text-button secondary" data-action="skip-speaking" ${locked ? 'disabled' : ''}>Can’t speak now</button>
+    </div>`;
+}
+
 
 function footer(ex) {
   const { session } = lesson;
@@ -1122,7 +1256,7 @@ function footer(ex) {
     const r = session.result;
     const kind = r.kind;
     const hash = [...ex.id].reduce((a, c) => a + c.charCodeAt(0), 0);
-    const title = kind === 'correct' ? PRAISE[hash % PRAISE.length]
+    const title = kind === 'correct' ? LANG.praise[hash % LANG.praise.length]
       : kind === 'typo' ? (ex.kind === 'speak' ? 'Almost — listen once more' : 'Almost — watch the spelling')
         : 'Not quite';
     const answer = kind === 'typo' ? r.spelling : kind === 'wrong' ? solution(ex) : null;
@@ -1134,6 +1268,12 @@ function footer(ex) {
       <button class="primary ${buttonClass}" data-action="continue">Continue</button></div>`;
   }
   if (ex.kind === 'match') return '';
+  if (ex.kind === 'speak' && speakingMode === 'compare') {
+    const ready = !!lesson.rec.url || lesson.rec.state === 'nomic';
+    return `<div class="lesson-footer teach-footer">
+      <button class="text-button secondary" data-action="speak-again" ${ready ? '' : 'disabled'}>Not Yet</button>
+      <button class="primary" data-action="speak-good" ${ready ? '' : 'disabled'}>Sounds Good</button></div>`;
+  }
   return `<div class="lesson-footer"><button class="primary" data-action="check" ${session.canCheck ? '' : 'disabled'}>Check</button></div>`;
 }
 
@@ -1145,6 +1285,7 @@ function updateCheckButton() {
 /** Clears the state of the previous exercise (matching board, microphone). */
 function resetExerciseState() {
   stopRecognition();
+  dropRecording();
   lesson.match = null;
   lesson.rec = { state: 'idle', recognizer: null };
   // The first time an exercise type appears, explain how it works.
@@ -1164,14 +1305,14 @@ function showPhase() {
   if (session.phase === 'retryDone') finishRetry();
   renderLesson();
   if (session.phase === 'answering') exerciseShown();
-  if (session.phase === 'teach' && settings.autoSpeak) voice.speak(session.teachCard.nl);
+  if (session.phase === 'teach' && settings.autoSpeak) voice.speak(session.teachCard.t);
 }
 
-/** Called once each time a new exercise appears: reads the Dutch aloud and raises the keyboard. */
+/** Called once each time a new exercise appears: reads the sentence aloud and raises the keyboard. */
 function exerciseShown() {
   const ex = lesson.session.current;
   if (!ex) return;
-  const audio = dutchAudio(ex);
+  const audio = targetAudio(ex);
   if (audio && (ex.kind === 'listen' || settings.autoSpeak)) voice.speak(audio);
   const field = $('#answer');
   if (field) field.focus({ preventScroll: true });
@@ -1187,7 +1328,7 @@ function check() {
   renderLesson();
 }
 
-/** Sound, haptic, memory and (after a miss) the correct Dutch read aloud. */
+/** Sound, haptic, memory and (after a miss) the correct answer read aloud. */
 function answered(result) {
   const ex = lesson.session.current;
   const right = isCorrect(result);
@@ -1195,7 +1336,7 @@ function answered(result) {
   sfx.play(right ? 'correct' : 'wrong');
   haptic(right ? 'success' : 'error');
   store.recordAnswer(ex.cards, right);
-  if (settings.autoSpeak && result.kind !== 'correct' && solutionIsDutch(ex)) {
+  if (settings.autoSpeak && result.kind !== 'correct' && solutionIsTarget(ex)) {
     const id = ex.id, session = lesson.session;
     setTimeout(() => {
       if (lesson?.session === session && session.current?.id === id && session.phase === 'feedback') voice.speak(solution(ex));
@@ -1259,26 +1400,26 @@ function quit() {
 // Matching pairs
 function tapMatch(side, key) {
   const m = lesson.match;
-  const card = lesson.session.current.pairs.find((c) => c.nl === key);
+  const card = lesson.session.current.pairs.find((c) => c.t === key);
   if (!card || m.matched.has(key)) return;
-  if (side === 'nl') { m.selDutch = key; if (settings.autoSpeak) voice.speak(card.nl); } else { m.selEnglish = key; }
+  if (side === 't') { m.selTarget = key; if (settings.autoSpeak) voice.speak(card.t); } else { m.selEnglish = key; }
   haptic();
-  if (m.selDutch && m.selEnglish) {
-    if (m.selDutch === m.selEnglish) {
+  if (m.selTarget && m.selEnglish) {
+    if (m.selTarget === m.selEnglish) {
       m.matched.add(key);
-      m.selDutch = m.selEnglish = null;
+      m.selTarget = m.selEnglish = null;
       if (m.matched.size === lesson.session.current.pairs.length) {
         const pairs = lesson.session.current.pairs;
-        lesson.session.finishMatch(m.wrongTaps, pairs.filter((c) => m.confused.has(c.nl)));
+        lesson.session.finishMatch(m.wrongTaps, pairs.filter((c) => m.confused.has(c.t)));
         answered({ kind: 'correct' });
       } else {
         sfx.play('pair');
       }
     } else {
       m.wrongTaps += 1;
-      m.wrong = { nl: m.selDutch, en: m.selEnglish };
-      m.confused.add(m.selDutch).add(m.selEnglish);
-      m.selDutch = m.selEnglish = null;
+      m.wrong = { tl: m.selTarget, en: m.selEnglish };
+      m.confused.add(m.selTarget).add(m.selEnglish);
+      m.selTarget = m.selEnglish = null;
       sfx.play('pair-wrong');
       haptic('error');
       const session = lesson.session;
@@ -1291,18 +1432,28 @@ function tapMatch(side, key) {
 }
 
 // Speaking
-function toggleRecognition() {
-  const rec = lesson.rec;
-  if (rec.state === 'recording') { stopRecognition(); return; }
-  if (!navigator.onLine) { rec.state = 'offline'; renderLesson(); return; }
+function toggleSpeaking() {
+  if (lesson.rec.state === 'recording') { stopRecognition(); return; }
   voice.stop();
+  if (speakingMode === 'recognize') startRecognition(); else startRecording();
+}
+
+/** Speech recognition doesn't work here after all: record and compare instead, from now on. */
+function switchToCompare(rec) {
+  speakingMode = 'compare';
+  if (lesson?.rec !== rec) return;
+  rec.recognizer = null;
+  rec.state = 'idle';
+  lesson.session.draft.text = '';
+  renderLesson();
+}
+
+function startRecognition() {
+  const rec = lesson.rec;
+  if (!navigator.onLine) { rec.state = 'offline'; renderLesson(); return; }
   let recognizer;
-  try {
-    recognizer = new Recognition();
-  } catch {
-    rec.state = 'unavailable'; renderLesson(); return;
-  }
-  recognizer.lang = 'nl-NL';
+  try { recognizer = new Recognition(); } catch { switchToCompare(rec); return; }
+  recognizer.lang = LANG.recognitionLang;
   recognizer.interimResults = true;
   recognizer.continuous = false;
   recognizer.maxAlternatives = 1;
@@ -1316,13 +1467,14 @@ function toggleRecognition() {
   };
   recognizer.onerror = (event) => {
     if (lesson?.rec !== rec) return;
-    rec.state = event.error === 'not-allowed' || event.error === 'service-not-allowed' ? 'denied'
-      : event.error === 'network' ? 'offline'
-        : event.error === 'no-speech' || event.error === 'aborted' ? 'idle' : 'unavailable';
+    if (['not-allowed', 'service-not-allowed', 'language-not-supported'].includes(event.error)) rec.failed = true;
+    rec.state = event.error === 'network' ? 'offline'
+      : event.error === 'no-speech' || event.error === 'aborted' ? 'idle' : 'unavailable';
   };
   recognizer.onend = () => {
     applyAudioSession(); // the microphone switched the audio session; switch it back
     if (lesson?.rec !== rec) return;
+    if (rec.failed) { rec.failed = false; switchToCompare(rec); return; }
     if (rec.state === 'recording') rec.state = 'idle';
     rec.recognizer = null;
     haptic();
@@ -1336,16 +1488,86 @@ function toggleRecognition() {
     session.draft.text = '';
     haptic();
   } catch {
-    rec.state = 'unavailable';
+    switchToCompare(rec);
+    return;
   }
   renderLesson();
 }
 
+/** Records your voice, only in memory, to play it back next to the example. */
+async function startRecording() {
+  const rec = lesson.rec;
+  dropRecording();
+  if (!canRecord()) { rec.state = 'nomic'; renderLesson(); return; }
+  rec.state = 'starting';
+  let stream;
+  try {
+    // The audio session has to allow recording first, or iPhone records silence.
+    if (navigator.audioSession) navigator.audioSession.type = 'play-and-record';
+    stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+  } catch {
+    applyAudioSession();
+    if (lesson?.rec === rec) { rec.state = 'nomic'; renderLesson(); }
+    return;
+  }
+  const release = () => {
+    stream.getTracks().forEach((t) => t.stop());
+    sfx.stale = true; // after the microphone, iOS may route web audio to the earpiece
+    applyAudioSession();
+  };
+  if (lesson?.rec !== rec) { release(); return; } // the exercise was closed while asking
+  let recorder;
+  try {
+    recorder = new MediaRecorder(stream);
+  } catch {
+    release();
+    rec.state = 'nomic';
+    renderLesson();
+    return;
+  }
+  const chunks = [];
+  recorder.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
+  recorder.onstop = () => {
+    clearTimeout(rec.limit);
+    release();
+    if (lesson?.rec !== rec) return;
+    rec.recorder = null;
+    rec.state = chunks.length ? 'idle' : 'unavailable';
+    if (chunks.length) rec.url = URL.createObjectURL(new Blob(chunks, { type: recorder.mimeType || 'audio/mp4' }));
+    haptic();
+    renderLesson();
+  };
+  recorder.start();
+  rec.recorder = recorder;
+  rec.state = 'recording';
+  rec.limit = setTimeout(stopRecognition, 15000);
+  haptic();
+  renderLesson();
+}
+
+function playRecording() {
+  const rec = lesson.rec;
+  if (!rec.url) return;
+  voice.stop();
+  rec.player?.pause();
+  rec.player = new Audio(rec.url);
+  rec.player.play().catch(() => toast('Couldn’t play the recording. Try recording again.'));
+}
+
+/** Forgets the recording of this exercise. */
+function dropRecording() {
+  const rec = lesson?.rec;
+  if (!rec) return;
+  rec.player?.pause();
+  if (rec.url) URL.revokeObjectURL(rec.url);
+  rec.url = rec.player = null;
+}
+
+/** Stops listening or recording. */
 function stopRecognition() {
   const rec = lesson?.rec;
-  if (rec?.recognizer) {
-    try { rec.recognizer.stop(); } catch { /* already stopped */ }
-  }
+  try { rec?.recognizer?.stop(); } catch { /* already stopped */ }
+  try { if (rec?.recorder?.state === 'recording') rec.recorder.stop(); } catch { /* already stopped */ }
 }
 
 // MARK: - Events
@@ -1423,12 +1645,12 @@ document.addEventListener('click', (event) => {
     case 'show-tips': settings.seenTips = []; saveSettings(); toast('Tips will show again'); break;
     case 'quit': quit(); break;
     case 'done': closeLesson(); break;
-    case 'say': voice.speak(target.dataset.text); break;
+    case 'say': lesson?.rec.player?.pause(); voice.speak(target.dataset.text); break;
     case 'say-slow': voice.speak(target.dataset.text, true); break;
     case 'choose': {
       const option = session.current.options[+target.dataset.i];
       session.draft.choice = option;
-      if (!session.current.promptIsDutch && settings.autoSpeak) voice.speak(option);
+      if (!session.current.promptIsTarget && settings.autoSpeak) voice.speak(option);
       haptic();
       renderLesson();
       break;
@@ -1436,7 +1658,7 @@ document.addEventListener('click', (event) => {
     case 'build': {
       const tile = session.current.tiles.find((t) => t.id === target.dataset.id);
       if (tile && !session.draft.built.includes(tile)) session.draft.built.push(tile);
-      if (tile && !session.current.promptIsDutch && settings.autoSpeak) voice.speak(tile.text);
+      if (tile && !session.current.promptIsTarget && settings.autoSpeak) voice.speak(tile.text);
       haptic();
       renderLesson();
       break;
@@ -1447,22 +1669,33 @@ document.addEventListener('click', (event) => {
       renderLesson();
       break;
     case 'match': tapMatch(target.dataset.side, target.dataset.key); break;
-    case 'mic': toggleRecognition(); break;
+    case 'mic': toggleSpeaking(); break;
+    case 'play-recording': playRecording(); break;
+    case 'speak-good': session.draft.selfRated = true; check(); break;
+    case 'speak-again': // no mistake: hear it slowly once more and have another go
+      dropRecording();
+      if (lesson.rec.state !== 'nomic') lesson.rec.state = 'idle';
+      renderLesson();
+      voice.speak(session.current.target, true);
+      haptic();
+      break;
     case 'skip-speaking':
       session.skipSpeaking();
       showPhase();
       break;
     case 'check': check(); break;
     case 'continue': advance(); break;
-    case 'test-voice': voice.speak('Goedemorgen! Hoe gaat het met je?'); break;
+    case 'test-voice': voice.speak(LANG.testPhrase); break;
+    case 'language': chooseLanguage(target.dataset.code); break;
+    case 'language-sheet': languageSheet(); break;
     case 'test-sound': sfx.play('correct'); setTimeout(() => sfx.play('wrong'), 900); break;
     case 'backup': backup(); break;
     case 'restore': $('#restore-file').click(); break;
     case 'reset':
       sheet({
-        title: 'Reset all progress?',
-        message: 'Your stars, XP, streak and review schedule will be erased. This can’t be undone.',
-        actions: [{ label: 'Reset Progress', destructive: true, handler: () => { store.reset(); render(); toast('Progress reset'); } }],
+        title: `Reset your ${LANG.name} progress?`,
+        message: `Your ${LANG.name} stars, XP and review schedule will be erased, and days you only practised ${LANG.name} no longer count for your streak. Other languages stay as they are. This can’t be undone.`,
+        actions: [{ label: `Reset ${LANG.name} Progress`, destructive: true, handler: () => { store.reset(); render(); syncReminders(); toast(`${LANG.name} progress reset`); } }],
       });
       break;
   }

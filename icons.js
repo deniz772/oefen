@@ -12,6 +12,7 @@ const P = {
   mic: '<rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10v1a7 7 0 0 0 14 0v-1M12 18v4M8 22h8"/>',
   wave: '<path d="M3 12h1M7 8v8M11 4v16M15 7v10M19 10v4"/>',
   x: '<path d="M18 6 6 18M6 6l12 12"/>',
+  chevronDown: '<path d="M6 9l6 6 6-6"/>',
   check: '<path d="M20 6 9 17l-5-5"/>',
   checkCircle: '<circle cx="12" cy="12" r="10"/><path d="m8 12 3 3 5-6"/>',
   xCircle: '<circle cx="12" cy="12" r="10"/><path d="m15 9-6 6M9 9l6 6"/>',

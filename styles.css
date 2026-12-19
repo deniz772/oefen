@@ -1,4 +1,5 @@
-/* Oefen — iOS-style look: system font, grouped lists, semantic colours, light and dark. */
+/* Oefen — iOS-style look: system font, grouped lists, semantic colours, light and dark.
+   Dutch is orange; Filipino (data-lang=tl) is Matuto's blue with a golden sun. */
 
 @font-face {
   font-family: 'Inter Wordmark';
@@ -83,6 +84,13 @@
   }
 :root[data-theme=dark] .lesson { --surface: #000000; --surface2: #1c1c1e; }
 
+/* Filipino: blue, and the dot in the wordmark is the sun of the Philippine flag */
+:root[data-lang=tl] { --accent: #1f4fd1; --sun: #f5b301; }
+@media (prefers-color-scheme: dark) {
+  :root[data-lang=tl]:not([data-theme=light]) { --accent: #4a7cf5; --sun: #ffcd1f; }
+}
+:root[data-lang=tl][data-theme=dark] { --accent: #4a7cf5; --sun: #ffcd1f; }
+
 
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 
@@ -138,7 +146,7 @@ button:disabled { cursor: default; }
 }
 
 .wordmark { font-family: 'Inter Wordmark', -apple-system, sans-serif; font-weight: 700; font-size: 24px; letter-spacing: -0.01em; }
-.wordmark .dot { color: var(--accent); }
+.wordmark .dot { color: var(--sun, var(--accent)); }
 
 .streak { display: inline-flex; align-items: center; gap: 3px; font-size: 15px; font-weight: 600; color: var(--label2); font-variant-numeric: tabular-nums; }
 .streak.active { color: var(--orange); }
@@ -454,8 +462,12 @@ input[type='range'] { flex: 1; accent-color: var(--accent); }
 .dots i.on { background: var(--accent); transform: scale(1.25); }
 
 .teach-card { padding-top: 18px; animation: slide-in 0.3s cubic-bezier(0.2, 0.9, 0.3, 1); min-height: 100%; }
-.teach-nl { display: flex; align-items: center; gap: 16px; margin: 10px 0 8px; }
-.teach-nl span { font-size: 34px; font-weight: 700; line-height: 1.15; user-select: text; -webkit-user-select: text; }
+.teach-t { display: flex; align-items: center; gap: 16px; margin: 10px 0 8px; }
+.teach-t span { font-size: 34px; font-weight: 700; line-height: 1.15; user-select: text; -webkit-user-select: text; }
+.teach-say { font-size: 19px; color: var(--label2); letter-spacing: 0.02em; margin: 0 0 8px; }
+.teach-say b { color: var(--accent); font-weight: 700; }
+.compare { display: flex; justify-content: center; gap: 10px; margin-bottom: 12px; }
+.text-button:disabled { color: var(--label3); }
 .teach-en { font-size: 22px; color: var(--label2); margin-bottom: 26px; }
 .teach-section { margin-bottom: 22px; }
 .teach-label { font-size: 13px; font-weight: 600; color: var(--label2); text-transform: uppercase; letter-spacing: 0.03em; margin-bottom: 10px; }
@@ -595,3 +607,12 @@ input[type='range'] { flex: 1; accent-color: var(--accent); }
 .choice.on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, var(--surface)); }
 .choice small { font-size: 12px; color: var(--label2); }
 .time-picker { font: inherit; color: var(--label2); background: var(--fill); border: 0; border-radius: 8px; padding: 6px 10px; }
+
+/* Course picker in Settings and the language button on Learn */
+.row .flag { font-size: 26px; line-height: 1; width: 32px; text-align: center; }
+.row .check { color: var(--accent); margin-left: auto; display: inline-flex; }
+.lang-pill { display: inline-flex; align-items: center; gap: 4px; border: 0; background: var(--fill); color: var(--label);
+  font: inherit; font-size: 13px; font-weight: 600; padding: 4px 9px 4px 7px; border-radius: 999px; cursor: pointer; }
+.lang-pill .f { font-size: 15px; line-height: 1; }
+.lang-pill:active { opacity: 0.6; }
+.navbar .left-group { display: inline-flex; align-items: center; gap: 8px; }

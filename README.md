@@ -1,9 +1,11 @@
 # Oefen — web app
 
-Oefen practises Dutch from English. It's a web app you add to your iPhone Home Screen. It opens full screen from its own icon, works offline, and keeps your progress on the phone.
+Oefen practises **Dutch** or **Filipino (Tagalog)** from English; you switch in Settings › I'm Learning, or with the flag button on the Learn tab. It's a web app you add to your iPhone Home Screen. It opens full screen from its own icon, works offline, and keeps your progress on the phone.
 
 It has the same lessons, exercises, sounds and design as the iOS app:
-- 15 lessons across Beginner, Intermediate and Advanced
+- two courses: Dutch (orange, the *oefen.* logo) and Filipino from Matuto (blue with a golden sun, the *matuto.* logo)
+- each language keeps its own lessons, stars and review schedule; your streak, daily goal, XP total and profile count both
+- 15 lessons per language across Beginner, Intermediate and Advanced
 - each lesson first teaches its new words and sentences (audio, meaning, notes), then practises them
 - each exercise type explains itself the first time you see it
 - a profile with your name and an animated avatar you design yourself (colour, eyes, mouth, accessory)
@@ -22,8 +24,10 @@ It has the same lessons, exercises, sounds and design as the iOS app:
 | `index.html` | The page |
 | `styles.css` | The look (light and dark mode) |
 | `app.js` | Screens and buttons |
-| `engine.js` | Lessons, answer checking, the sentence generator and progress |
-| `course.js` | All lesson content (made from the iOS app's CourseContent.swift) |
+| `engine.js` | Exercises, answer checking, spaced repetition and progress, for any language |
+| `lang/index.js` | The list of languages |
+| `lang/dutch.js`, `lang/course-nl.js`, `lang/sentences-nl.js` | The Dutch course, its lessons and its sentence generator |
+| `lang/filipino.js`, `lang/course-tl.js`, `lang/sentences-tl.js` | The Filipino course (from Matuto), its lessons and its sentence generator |
 | `icons.js` | Icons |
 | `profile.js` | Your name and the animated avatar |
 | `reminders.js` | Streak reminders (push notifications) |
@@ -101,19 +105,23 @@ Good to know:
 
 Progress, your name and avatar are stored inside the Home Screen app on your phone. If you delete the icon, the progress is deleted too.
 
-- **Back up:** Settings › **Back Up Progress** › **Save to Files** › choose iCloud Drive. You get one small file, for example `Oefen backup 2026-12-18.json`.
+- **Back up:** Settings › **Back Up Progress** › **Save to Files** › choose iCloud Drive. You get one small file with both languages, for example `Oefen backup 2026-12-19.json`.
 - **Restore:** Settings › **Restore from Backup** › pick the file › **Restore**. This replaces the progress on the phone with the backup.
+- **Older backups** still work. A backup from before Filipino was added restores your Dutch and leaves Filipino alone.
+- **Matuto backups** work too: restoring `Matuto backup ….json` brings that progress into the Filipino course and leaves your Dutch, settings and profile alone.
 
 ## Good to know
 
 - **Dutch voice:** uses the voices built into the iPhone, so it works offline. For a nicer voice, go to Settings › Accessibility › Spoken Content › Voices › Dutch and download one.
-- **Speaking exercises:** these use Safari's speech recognition. They need internet and **Dictation** turned on (Settings › General › Keyboard). If speech recognition isn't available, the exercise says so. You can then tap *Can't speak now*, or turn speaking off in Oefen's Settings.
+- **Filipino voice:** iPhones have no Filipino voice, so Oefen borrows the Indonesian one, which sounds close. Word cards show the stressed syllable in CAPITALS; trust those where the voice is off.
+- **Speaking exercises (Dutch):** these use Safari's speech recognition. They need internet and **Dictation** turned on (Settings › General › Keyboard). If speech recognition doesn't work, you record yourself instead and compare.
+- **Speaking exercises (Filipino):** iPhone speech recognition has no Filipino, so you record yourself, play it next to the example and decide: *Sounds Good* or *Not Yet*. Recordings stay on the phone and are gone after the exercise.
 - **Sound effects:** they play even when your iPhone is on silent, at media volume. Music from other apps may pause while you practise. To make them follow the silent switch, turn off Settings › **Play in Silent Mode**.
 - **Haptics:** web apps on iPhone only get a light tick, not the full set of iOS haptic patterns.
 - **iCloud sync:** not available in a web app. Use the backup file instead.
 
 ## Updating the app later
 
-1. In `sw.js`, change `const VERSION = 'oefen-1';` to `'oefen-2'` (then `'oefen-3'` the next time, and so on).
+1. In `sw.js`, change `const VERSION = 'oefen-9';` to `'oefen-10'` (then `'oefen-11'` the next time, and so on).
 2. Upload the changed files to GitHub again (**Add file** › **Upload files**).
 3. Open Oefen on your iPhone while online, close it, and open it again. The new version is loaded.
