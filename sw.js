@@ -1,6 +1,7 @@
 // Oefen offline support: keeps every file of the app on the phone.
 // When you change any file, raise VERSION (oefen-2, oefen-3, …) so phones pick up the new version.
-const VERSION = 'oefen-9';
+const VERSION = 'oefen-10';
+const FONT_CACHE = 'oefen-fonts'; // Red Hat Display from the jsDelivr CDN, kept across versions
 const STATE_CACHE = 'oefen-state'; // what the reminder notification says (written by the app)
 
 const FILES = [
@@ -39,7 +40,7 @@ self.addEventListener('install', (event) => {
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys()
-      .then((keys) => Promise.all(keys.filter((key) => key !== VERSION && key !== STATE_CACHE).map((key) => caches.delete(key))))
+      .then((keys) => Promise.all(keys.filter((key) => key !== VERSION && key !== STATE_CACHE && key !== FONT_CACHE).map((key) => caches.delete(key))))
       .then(() => self.clients.claim()),
   );
 });
@@ -47,7 +48,18 @@ self.addEventListener('activate', (event) => {
 // Offline first: answer from the saved copy, fall back to the network.
 self.addEventListener('fetch', (event) => {
   const request = event.request;
-  if (request.method !== 'GET' || new URL(request.url).origin !== self.location.origin) return;
+  if (request.method !== 'GET') return;
+  const url = new URL(request.url);
+  // The font: from the saved copy when there is one, so it works offline after the first visit.
+  if (url.hostname === 'cdn.jsdelivr.net' && url.pathname.includes('/red-hat-display')) {
+    event.respondWith(caches.open(FONT_CACHE).then((cache) => cache.match(request).then((cached) => cached
+      || fetch(request).then((res) => {
+        if (res.ok || res.type === 'opaque') cache.put(request, res.clone());
+        return res;
+      }))));
+    return;
+  }
+  if (url.origin !== self.location.origin) return;
   // config.js holds your reminder server address: get it fresh when online, so an edit on GitHub works at once.
   if (new URL(request.url).pathname.endsWith('/config.js')) {
     event.respondWith(fetch(request).then((res) => {

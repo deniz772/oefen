@@ -34,7 +34,7 @@ It has the same lessons, exercises, sounds and design as the iOS app:
 | `config.js` | The address of your reminder server; edit this after setting it up |
 | `sw.js` | Offline support |
 | `manifest.webmanifest` | Name and icon for the Home Screen |
-| `fonts/` | Inter Bold for the logo (SIL Open Font License) |
+| `fonts/` | Inter Bold, a backup for the logo (SIL Open Font License). The main font, Red Hat Display (also SIL Open Font License), loads from the jsDelivr CDN the first time and is then kept on the phone for offline use. |
 | `icons/` | App icons |
 | `sounds/` | Sound effects |
 
@@ -122,6 +122,6 @@ Progress, your name and avatar are stored inside the Home Screen app on your pho
 
 ## Updating the app later
 
-1. In `sw.js`, change `const VERSION = 'oefen-9';` to `'oefen-10'` (then `'oefen-11'` the next time, and so on).
+1. In `sw.js`, change `const VERSION = 'oefen-10';` to `'oefen-11'` (then `'oefen-12'` the next time, and so on).
 2. Upload the changed files to GitHub again (**Add file** › **Upload files**).
 3. Open Oefen on your iPhone while online, close it, and open it again. The new version is loaded.

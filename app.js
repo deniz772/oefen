@@ -1260,10 +1260,10 @@ function footer(ex) {
       : kind === 'typo' ? (ex.kind === 'speak' ? 'Almost — listen once more' : 'Almost — watch the spelling')
         : 'Not quite';
     const answer = kind === 'typo' ? r.spelling : kind === 'wrong' ? solution(ex) : null;
-    const symbol = kind === 'correct' ? 'checkCircle' : kind === 'typo' ? 'alertCircle' : 'xCircle';
+    const symbol = kind === 'correct' ? 'check' : kind === 'typo' ? 'exclaim' : 'x'; // drawn in a round coloured badge
     const buttonClass = kind === 'correct' ? 'green' : kind === 'typo' ? 'orange' : 'red';
     return `<div class="feedback ${kind}" role="status">
-      <div class="head">${icon(symbol, { size: 26, stroke: 2.4 })}${title}</div>
+      <div class="head">${icon(symbol, { size: 26, stroke: 3 })}${title}</div>
       ${answer ? `<div class="answer-label">Correct answer</div><div class="answer">${esc(answer)}</div>` : ''}
       <button class="primary ${buttonClass}" data-action="continue">Continue</button></div>`;
   }
