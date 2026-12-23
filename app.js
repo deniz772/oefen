@@ -256,18 +256,74 @@ const voice = {
     for (const pattern of LANG.nearVoiceLang || []) this.near ||= find(pattern);
   },
   get isReal() { return !!this.real; },
-  speak(text, slow = false) {
-    if (!('speechSynthesis' in window) || !text) return;
-    speechSynthesis.cancel();
+
+  // Safari on iPhone sometimes swallows a sentence without a sound. The known causes, each handled
+  // here: speaking right after cancel() (the new sentence gets cancelled too), the sentence being
+  // cleaned up from memory before it plays, a voice object that went stale after iOS reloaded its
+  // voice list, and a speech engine left paused after the app was in the background. As a last
+  // safety net, a sentence that hasn't started after a moment is tried again.
+  utterance: null, // the sentence playing now; kept so the browser doesn't clean it up early
+  unlocked: false,
+
+  /** The chosen voice, looked up again in the current list (a stale voice object plays nothing). */
+  fresh(chosen) {
+    if (!chosen) return null;
+    const now = speechSynthesis.getVoices();
+    return now.find((v) => v.voiceURI === chosen.voiceURI) || now.find((v) => v.name === chosen.name && v.lang === chosen.lang) || chosen;
+  },
+
+  make(text, slow, attempt) {
     const borrowed = !this.real && this.near;
     const u = new SpeechSynthesisUtterance(borrowed && LANG.respell ? LANG.respell(text) : text);
     const chosen = this.real || this.near;
     u.lang = this.real ? LANG.speechLang : chosen ? chosen.lang.replace('_', '-') : (LANG.nearSpeechLang || LANG.speechLang);
-    if (chosen) u.voice = chosen;
+    // On the last try, leave the voice to the browser: only the language is set.
+    if (chosen && attempt < 2) u.voice = this.fresh(chosen);
     u.rate = settings.speechRate * (slow ? 0.65 : 1);
+    u.volume = 1;
+    return u;
+  },
+
+  speak(text, slow = false, attempt = 0) {
+    if (!('speechSynthesis' in window) || !text) return;
+    const synth = speechSynthesis;
+    const busy = synth.speaking || synth.pending;
+    synth.cancel();
+    const u = this.make(text, slow, attempt);
+    this.utterance = u;
+    let started = false;
+    const retry = () => {
+      if (started || this.utterance !== u || attempt >= 2) return;
+      this.speak(text, slow, attempt + 1);
+    };
+    u.onstart = () => { started = true; };
+    u.onerror = (e) => { if (e.error !== 'interrupted' && e.error !== 'canceled') retry(); };
+    u.onend = () => { started = true; if (this.utterance === u) this.utterance = null; };
+    const go = () => {
+      if (this.utterance !== u) return; // another sentence was asked for meanwhile
+      synth.resume(); // wakes an engine left paused by the background
+      synth.speak(u);
+      setTimeout(() => { if (!started && !synth.speaking) retry(); }, 1200);
+    };
+    // Straight after cancel(), Safari can drop the next sentence: give it a moment when something
+    // was playing. Otherwise speak right away, inside the tap, which iPhone likes best.
+    if (busy || attempt > 0) setTimeout(go, 120); else go();
+  },
+
+  /** On the first tap: an empty, silent sentence, so later ones may play without a tap. */
+  unlock() {
+    if (this.unlocked || !('speechSynthesis' in window)) return;
+    this.unlocked = true;
+    if (speechSynthesis.speaking || speechSynthesis.pending) return;
+    const u = new SpeechSynthesisUtterance(' ');
+    u.volume = 0;
     speechSynthesis.speak(u);
   },
-  stop() { if ('speechSynthesis' in window) speechSynthesis.cancel(); },
+
+  stop() {
+    this.utterance = null;
+    if ('speechSynthesis' in window) speechSynthesis.cancel();
+  },
 };
 voice.init();
 
@@ -1574,7 +1630,7 @@ function stopRecognition() {
 
 // iPhone only allows audio to start during a completed tap, so wake it on every tap.
 for (const type of ['touchend', 'click']) {
-  document.addEventListener(type, () => { if (settings.sounds) sfx.wake(); }, { capture: true, passive: true });
+  document.addEventListener(type, () => { if (settings.sounds) sfx.wake(); voice.unlock(); }, { capture: true, passive: true });
 }
 
 document.addEventListener('click', (event) => {
@@ -1767,6 +1823,8 @@ document.addEventListener('touchend', (e) => {
 
 // Keep the home screen fresh (streak, daily goal) when coming back to the app.
 document.addEventListener('visibilitychange', () => {
+  // Leaving the app can leave Safari's speech engine stuck; a clean stop resets it.
+  if (document.visibilityState === 'hidden') { voice.stop(); return; }
   if (document.visibilityState !== 'visible') return;
   if (!lesson && !editing) render();
   syncReminders();
