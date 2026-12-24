@@ -1,6 +1,6 @@
 // Oefen — web app for iPhone (Home Screen). Learn Dutch or Filipino from English; switch in Settings.
 import {
-  LEVELS, LEVEL_INFO, levelFor, ProgressStore, LessonSession, instruction, solution, targetAudio,
+  LEVELS, LESSONS, DIFFICULTIES, LEVEL_INFO, levelFor, ProgressStore, LessonSession, instruction, solution, targetAudio,
   solutionIsTarget, isCorrect, dayKey, shuffle, tokens, normalize, MILESTONES, parseDay,
   LANG, useLanguage, makeBackup, restoreBackup, isOefenBackup, isMatutoBackup,
 } from './engine.js';
@@ -466,12 +466,39 @@ function renderProfile() {
       <span style="color:var(--${color})">${icon(name, { size: 22, fill })}</span>
       <div class="value">${value}</div><div class="label">${label}</div></div>`;
 
+  // This course in numbers
+  const lessonsDone = LESSONS.filter((l) => store.isCompleted(l)).length;
+  const coursePct = Math.round((lessonsDone / LESSONS.length) * 100);
+  const nextLesson = store.nextLesson(settings.unlockAll);
+  const level = LEVELS.find((l) => l.difficulty === (nextLesson?.difficulty || DIFFICULTIES[DIFFICULTIES.length - 1]));
+  const levelNumber = LEVELS.indexOf(level) + 1;
+  const levelPct = Math.round((store.completedCount(level) / level.lessons.length) * 100);
+  const reached = MILESTONES.filter((m) => s.longest >= m).length;
+
   $('#profile').innerHTML = `
-    <div class="profile-hero">
-      <button class="hero-avatar" data-action="poke" aria-label="Your avatar">${avatarSVG(profile.avatar, { size: 132 })}</button>
-      <h1>${profile.name ? esc(profile.name) : 'Learner'}</h1>
-      <p>${joined ? `Learning ${learningNames()} since ${joined}` : `Learning ${learningNames()}`}</p>
-      <button class="pill" data-action="edit-profile">${icon('settings', { size: 16 })}Edit Profile</button>
+    <header class="profile-top">
+      <button class="icon-btn" data-action="edit-profile" aria-label="Edit profile">${icon('pencil', { size: 20 })}</button>
+      <div class="nav-title">Profile</div>
+      <button class="icon-btn" data-tab="settings" aria-label="Settings">${icon('settings', { size: 21 })}</button>
+    </header>
+    <div class="profile-id">
+      <button class="hero-avatar" data-action="poke" aria-label="Your avatar">${avatarSVG(profile.avatar, { size: 76 })}</button>
+      <div><h1>${profile.name ? esc(profile.name) : 'Learner'}</h1>
+        <p>${joined ? `Learning ${learningNames()} since ${joined}` : `Learning ${learningNames()}`}</p></div>
+    </div>
+    <nav class="course-tabs" role="tablist" aria-label="Languages">${Object.values(LANGUAGES).map((L) => `
+      <button role="tab" data-action="language" data-code="${L.code}" aria-selected="${L.code === store.code}">${L.name}</button>`).join('')}</nav>
+    <div class="stat-list">
+      <div class="stat"><span class="round-flag" aria-hidden="true">${LANG.flag}</span>
+        <span class="text">${coursePct}% of ${LANG.name} completed<div class="progress-track"><i style="width:${coursePct}%"></i></div></span></div>
+      <div class="stat"><span class="stat-num" aria-hidden="true">${levelNumber}</span>
+        <span class="text">${levelPct}% of Level ${levelNumber} completed<div class="progress-track"><i style="width:${levelPct}%"></i></div></span></div>
+      <div class="stat"><span class="stat-icon" style="color:var(--blue)">${icon('book', { size: 22 })}</span>
+        <span class="text">${plural(lessonsDone, 'lesson', 'lessons')} completed</span></div>
+      <div class="stat"><span class="stat-icon" style="color:var(--yellow)">${icon('medal', { size: 22 })}</span>
+        <span class="text">${plural(reached, 'milestone', 'milestones')} reached</span></div>
+      <div class="stat"><span class="stat-icon" style="color:var(--green)">${icon('checkCircle', { size: 22 })}</span>
+        <span class="text">${plural(store.itemsMastered, 'word', 'words')} mastered</span></div>
     </div>
     <section class="section">
       <div class="card streak-card ${s.practisedToday ? 'kept' : s.current ? 'risk' : ''}">
@@ -650,41 +677,48 @@ function renderLearn() {
     const levelOpen = store.isLevelUnlocked(level, settings.unlockAll);
     const practiceOpen = store.isPracticeUnlocked(level, settings.unlockAll);
     const rounds = store.practiceRounds(level.difficulty);
+    // Each lesson: a round icon (with a check once done), its stars as "2/3" and a thin bar.
     const rows = level.lessons.map((lesson) => {
       const open = store.isLessonUnlocked(lesson, settings.unlockAll);
       const s = store.stars(lesson);
-      const trailing = !open ? `<span class="lock">${icon('lock', { size: 18, label: 'Locked' })}</span>`
-        : s > 0 ? stars(s) : '<span class="start-link">Start</span>';
-      return `<button class="row with-icon" data-action="lesson" data-id="${lesson.id}" ${open ? '' : 'disabled'}>
-        <span class="badge bg-${open ? info.tint : 'gray'}">${icon(lesson.symbol, { size: 20 })}</span>
+      return `<button class="topic" data-action="lesson" data-id="${lesson.id}" ${open ? '' : 'disabled'}
+          aria-label="${esc(lesson.title)}${open ? `, ${s} of 3 stars` : ', locked'}">
+        <span class="topic-icon tint-${open ? info.tint : 'gray'}">${icon(lesson.symbol, { size: 22 })}
+          ${s > 0 ? `<span class="done-badge">${icon('check', { size: 11, stroke: 3.4 })}</span>` : ''}</span>
         <span class="text"><div class="title">${esc(lesson.title)}</div><div class="subtitle">${esc(lesson.nativeTitle)}</div></span>
-        ${trailing}</button>`;
+        <span class="topic-count">${open ? `${s}/3` : icon('lock', { size: 16 })}</span>
+        <span class="vbar" aria-hidden="true"><i style="height:${(s / 3) * 100}%"></i></span></button>`;
     }).join('');
     const roundsText = rounds === 0 ? 'New sentences every round' : rounds === 1 ? '1 round done' : `${rounds} rounds done`;
-    const practice = `<button class="row with-icon" data-action="practice" data-difficulty="${level.difficulty}" ${practiceOpen ? '' : 'disabled'}>
-        <span class="badge bg-${practiceOpen ? info.tint : 'gray'}">${icon('infinity', { size: 22 })}</span>
+    const practice = `<button class="topic" data-action="practice" data-difficulty="${level.difficulty}" ${practiceOpen ? '' : 'disabled'}>
+        <span class="topic-icon tint-${practiceOpen ? info.tint : 'gray'}">${icon('infinity', { size: 24 })}</span>
         <span class="text"><div class="title">Endless Practice</div><div class="subtitle">${roundsText}</div></span>
-        ${practiceOpen ? `<span class="start-link">Round ${rounds + 1}</span>` : `<span class="lock">${icon('lock', { size: 18, label: 'Locked' })}</span>`}</button>`;
+        <span class="topic-count">${practiceOpen ? `<span class="start-link">Round ${rounds + 1}</span>` : icon('lock', { size: 16, label: 'Locked' })}</span></button>`;
     const previous = LEVELS[LEVELS.indexOf(level) - 1];
     const footer = !levelOpen && previous ? `Finish all ${LEVEL_INFO[previous.difficulty].title} lessons to unlock this level.`
       : !practiceOpen ? 'Finish every lesson in this level to unlock endless practice with new sentences.' : '';
     return `<section class="section">
-      <h2 class="section-header plain"><span class="c-${info.tint}" style="display:inline-flex;gap:5px;align-items:center">${icon(info.icon, { size: 15, stroke: 2.4 })}${info.title}</span>
-        <span>${info.native}</span><span class="count">${store.completedCount(level)}/${level.lessons.length}</span></h2>
-      <div class="group">${rows}${practice}</div>
+      <div class="topics-head"><h2>${info.title}<span>${info.native}</span></h2><span class="count">${store.completedCount(level)}/${level.lessons.length}</span></div>
+      <div class="topics">${rows}${practice}</div>
       ${footer ? `<p class="section-footer">${footer}</p>` : ''}
     </section>`;
   }).join('');
 
+  // "Dutch  Level 1": the level of the next lesson (or the last level once everything is done).
+  const nextDifficulty = next?.lesson?.difficulty || next?.difficulty || DIFFICULTIES[DIFFICULTIES.length - 1];
+  const levelNumber = DIFFICULTIES.indexOf(nextDifficulty) + 1;
+
   $('#learn').innerHTML = `
     <header class="navbar">
-      <button class="nav-avatar" data-tab="profile" aria-label="Your profile">${avatarSVG(profile.avatar, { size: 32, still: true, label: 'Your profile' })}</button>
-      <h1 class="wordmark" style="margin:0;font-size:24px">${LANG.brand}<span class="dot">.</span></h1>
+      <button class="flag-btn" data-action="language-sheet" aria-label="Learning ${LANG.name}. Change language">
+        <span class="round-flag small" aria-hidden="true">${LANG.flag}</span>${icon('chevronDown', { size: 14, stroke: 2.4 })}</button>
+      <span></span>
       <span class="right left-group">
-        <button class="lang-pill" data-action="language-sheet" aria-label="Learning ${LANG.name}. Change language"><span class="f" aria-hidden="true">${LANG.flag}</span>${icon('chevronDown', { size: 12, stroke: 2.6 })}</button>
         <span class="streak ${store.practicedToday ? 'active' : ''}" aria-label="${streak} day streak">${icon('flame', { size: 17, fill: true, stroke: 0 })}${streak}</span>
+        <button class="nav-avatar" data-tab="profile" aria-label="Your profile">${avatarSVG(profile.avatar, { size: 32, still: true, label: 'Your profile' })}</button>
       </span>
     </header>
+    <h1 class="course-title">${LANG.name}<span>Level ${levelNumber}</span></h1>
     ${profile.name ? '' : `<section class="section"><button class="card setup-card" data-action="edit-profile">
         ${avatarSVG(profile.avatar, { size: 56 })}
         <span><strong>Make Oefen yours</strong><span>Pick a name and design your avatar.</span></span>
@@ -783,8 +817,8 @@ function renderSettings() {
     <section class="section" style="margin-top:8px">
       <h2 class="section-header">I’m Learning</h2>
       <div class="group">${Object.values(LANGUAGES).map((L) => `
-        <button class="row with-icon" data-action="language" data-code="${L.code}" aria-pressed="${L.code === store.code}">
-          <span class="flag" aria-hidden="true">${L.flag}</span>
+        <button class="row with-icon ${L.code === store.code ? 'current' : ''}" data-action="language" data-code="${L.code}" aria-pressed="${L.code === store.code}">
+          <span class="round-flag" aria-hidden="true">${L.flag}</span>
           <span class="text"><div class="title">${L.name}</div><div class="subtitle">${courseSummary(L.code)}</div></span>
           ${L.code === store.code ? `<span class="check">${icon('check', { size: 20, stroke: 2.6, label: 'Selected' })}</span>` : ''}</button>`).join('')}
       </div>
@@ -998,7 +1032,7 @@ function renderLesson() {
       <button class="close" data-action="quit" aria-label="Close lesson">${icon('x', { size: 22, stroke: 2.6 })}</button>
       <div class="lbar" role="progressbar" aria-label="Lesson progress" aria-valuenow="${Math.round(session.progress * 100)}" aria-valuemin="0" aria-valuemax="100">
         <i class="bg-${session.round === 'retry' ? 'orange' : tintFor(session.lesson.difficulty)}" style="width:${Math.max(session.progress * 100, session.progress > 0 ? 6 : 0)}%"></i></div>
-      ${session.round === 'retry' ? '<span class="round-label">Mistakes</span>' : ''}
+      ${session.round === 'retry' ? '<span class="round-label">Mistakes</span>' : `<span class="lcount">${session.completed}/${session.total}</span>`}
     </div>`;
 
   if (session.phase === 'intro') {
@@ -1027,8 +1061,9 @@ function renderLesson() {
     const streak = store.currentStreak;
     el.innerHTML = `
       <div class="center-screen done">
-        ${avatarSVG(profile.avatar, { size: 120, mood: 'cheer' })}
-        <div><h1>Lesson Complete</h1><div class="cheer">${cheer}</div></div>
+        <div class="done-circle"><span>${icon(session.lesson.symbol, { size: 64 })}</span></div>
+        <span class="done-check">${icon('check', { size: 46, stroke: 2.6 })}</span>
+        <div><h1>${esc(session.lesson.title)} completed!</h1><div class="cheer">${cheer}</div></div>
         ${stars(session.stars, 40)}
         ${lesson.streakNews ? `<div class="streak-news">${icon('flame', { size: 26, fill: true, stroke: 0 })}
           <span><strong>${lesson.streakNews.streak}-day streak!</strong>${lesson.streakNews.milestone
@@ -1214,8 +1249,12 @@ function coachTip(ex) {
   return `<div class="coach" role="note">${icon('bulb', { size: 18 })}<span><strong>How this works:</strong> ${TIPS[ex.kind]}</span></div>`;
 }
 
+/** "in English" (or "in Dutch"): the language the answer is in. */
+const inLang = (name) => `<div class="in-lang">in ${name}</div>`;
+
 function promptCard(text, isTarget) {
-  return `<div class="prompt">${isTarget ? `<button class="speak-btn" data-action="say" data-text="${esc(text)}" aria-label="Play audio">${icon('speaker', { size: 20 })}</button>` : ''}
+  const long = text.length > 24;
+  return `<div class="prompt ${long ? 'long' : ''}">${isTarget ? `<button class="speak-btn" data-action="say" data-text="${esc(text)}" aria-label="Play audio">${icon('speaker', { size: 20 })}</button>` : ''}
     <span class="t">${isTarget ? esc(text) : `“${esc(text)}”`}</span></div>`;
 }
 
@@ -1233,7 +1272,9 @@ function exerciseBody(ex) {
         return `<button class="option ${state}" data-action="choose" data-i="${i}" ${locked ? 'disabled' : ''} aria-pressed="${option === draft.choice}">
           <span class="t">${esc(option)}</span>${mark}</button>`;
       }).join('');
-      return `${promptCard(ex.prompt, ex.promptIsTarget)}<div class="options">${options}</div>`;
+      const short = ex.options.every((o) => o.length <= 16);
+      return `${promptCard(ex.prompt, ex.promptIsTarget)}${inLang(ex.promptIsTarget ? 'English' : LANG.name)}
+        <div class="options ${short ? 'grid' : ''}">${options}</div>`;
     }
     case 'translate':
     case 'listen': {
@@ -1241,7 +1282,7 @@ function exerciseBody(ex) {
         : `<div class="listen-buttons">
             <button class="speak-btn big" data-action="say" data-text="${esc(ex.target)}" aria-label="Play audio">${icon('speaker', { size: 36 })}</button>
             <button class="speak-btn medium" data-action="say-slow" data-text="${esc(ex.target)}" aria-label="Play slowly">${icon('slow', { size: 26 })}</button></div>`;
-      return `${top}
+      return `${top}${inLang(LANG.name)}
         <input class="field" id="answer" type="text" placeholder="Type in ${LANG.name}" value="${esc(draft.text)}" ${locked ? 'disabled' : ''}
           autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false" enterkeyhint="done" lang="${LANG.code}">
         <p class="note">${LANG.typingNote}</p>`;
@@ -1252,7 +1293,7 @@ function exerciseBody(ex) {
       const bank = ex.tiles.map((t) => builtIds.has(t.id)
         ? `<span class="tile-word used" aria-hidden="true">${esc(t.text)}</span>`
         : `<button class="tile-word" data-action="build" data-id="${t.id}" ${locked ? 'disabled' : ''}>${esc(t.text)}</button>`).join('');
-      return `${promptCard(ex.prompt, ex.promptIsTarget)}
+      return `${promptCard(ex.prompt, ex.promptIsTarget)}${inLang(ex.promptIsTarget ? 'English' : LANG.name)}
         <div class="answer-area" aria-label="Your answer">${built}${draft.built.length ? '' : '<span class="hint">Tap the words below</span>'}</div>
         <div class="bank">${bank}</div>`;
     }

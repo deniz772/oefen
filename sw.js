@@ -1,7 +1,7 @@
 // Oefen offline support: keeps every file of the app on the phone.
 // When you change any file, raise VERSION (oefen-2, oefen-3, …) so phones pick up the new version.
-const VERSION = 'oefen-11';
-const FONT_CACHE = 'oefen-fonts'; // Red Hat Display from the jsDelivr CDN, kept across versions
+const VERSION = 'oefen-12';
+const FONT_CACHE = 'oefen-fonts'; // Inter from Google Fonts, kept across versions
 const STATE_CACHE = 'oefen-state'; // what the reminder notification says (written by the app)
 
 const FILES = [
@@ -51,7 +51,7 @@ self.addEventListener('fetch', (event) => {
   if (request.method !== 'GET') return;
   const url = new URL(request.url);
   // The font: from the saved copy when there is one, so it works offline after the first visit.
-  if (url.hostname === 'cdn.jsdelivr.net' && url.pathname.includes('/red-hat-display')) {
+  if (url.hostname === 'fonts.googleapis.com' || url.hostname === 'fonts.gstatic.com') {
     event.respondWith(caches.open(FONT_CACHE).then((cache) => cache.match(request).then((cached) => cached
       || fetch(request).then((res) => {
         if (res.ok || res.type === 'opaque') cache.put(request, res.clone());
