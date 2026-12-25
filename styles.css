@@ -1,4 +1,4 @@
-/* Oefen — light and airy: Inter, white screens, soft blue-grey lessons, round icons, thin progress
+/* Oefen — light and airy: Google Sans, white screens, soft blue-grey lessons, round icons, thin progress
    bars, and pill buttons with a blue-to-violet gradient. Light and dark. */
 
 @font-face {
@@ -9,7 +9,7 @@
 }
 
 :root {
-  --font: 'Inter', -apple-system, BlinkMacSystemFont, system-ui, 'Helvetica Neue', sans-serif;
+  --font: 'Google Sans', -apple-system, BlinkMacSystemFont, system-ui, 'Helvetica Neue', sans-serif;
   --bg: #ffffff;
   --surface: #ffffff;
   --surface2: #f5f7fc;
@@ -631,7 +631,7 @@ input[type='range'] { flex: 1; accent-color: var(--accent); }
 .lang-pill:active { opacity: 0.6; }
 .navbar .left-group { display: inline-flex; align-items: center; gap: 8px; }
 
-/* MARK: - Design layer: Inter, round icons, thin bars, gradient pill buttons */
+/* MARK: - Design layer: Google Sans, round icons, thin bars, gradient pill buttons */
 
 body, input, textarea, select, button { font-family: var(--font); }
 h1, h2, h3 { font-weight: 600; }

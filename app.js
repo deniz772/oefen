@@ -484,7 +484,7 @@ function renderProfile() {
     <div class="profile-id">
       <button class="hero-avatar" data-action="poke" aria-label="Your avatar">${avatarSVG(profile.avatar, { size: 76 })}</button>
       <div><h1>${profile.name ? esc(profile.name) : 'Learner'}</h1>
-        <p>${joined ? `Learning ${learningNames()} since ${joined}` : `Learning ${learningNames()}`}</p></div>
+        <p>${LEVEL_INFO[level.difficulty].title}${joined ? ` · since ${joined}` : ''}</p></div>
     </div>
     <nav class="course-tabs" role="tablist" aria-label="Languages">${Object.values(LANGUAGES).map((L) => `
       <button role="tab" data-action="language" data-code="${L.code}" aria-selected="${L.code === store.code}">${L.name}</button>`).join('')}</nav>
