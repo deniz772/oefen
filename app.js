@@ -363,15 +363,60 @@ function chooseLanguage(code) {
   haptic();
 }
 
-/** The language switcher on the Learn tab. */
-function languageSheet() {
-  sheet({
-    title: 'I’m Learning',
-    actions: Object.values(LANGUAGES).map((L) => ({
-      label: `${L.flag}  ${L.name}${L.code === store.code ? '  ✓' : ''}`,
-      handler: () => chooseLanguage(L.code),
-    })),
+/** "Level 2": the level of the next lesson in that language's course. */
+function courseLevel(code) {
+  const L = LANGUAGES[code];
+  const next = L.lessons.find((l) => !stores[code].isCompleted(l));
+  return DIFFICULTIES.indexOf(next ? next.difficulty : DIFFICULTIES[DIFFICULTIES.length - 1]) + 1;
+}
+
+/**
+ * The language switcher on the Learn tab: a panel that slides in from the left over a dimmed
+ * screen. Tap a language to switch, or tap the dimmed part, swipe left or press Escape to close.
+ */
+function languageDrawer() {
+  if (document.querySelector('.drawer-wrap')) return;
+  const wrap = document.createElement('div');
+  wrap.className = 'drawer-wrap';
+  wrap.innerHTML = `
+    <div class="drawer" role="dialog" aria-modal="true" aria-labelledby="drawer-title">
+      <h2 class="drawer-title" id="drawer-title">Languages</h2>
+      <div class="drawer-list">${Object.values(LANGUAGES).map((L) => `
+        <button class="drawer-row ${L.code === store.code ? 'current' : ''}" data-code="${L.code}" aria-pressed="${L.code === store.code}">
+          <span class="round-flag large" aria-hidden="true">${L.flag}</span>
+          <span class="text"><div class="title">${L.name}</div><div class="subtitle">Level ${courseLevel(L.code)}</div></span>
+        </button>`).join('')}
+      </div>
+    </div>
+    <button class="drawer-scrim" aria-label="Close"></button>`;
+  let closed = false;
+  const close = () => {
+    if (closed) return;
+    closed = true;
+    document.removeEventListener('keydown', onKey);
+    wrap.classList.remove('open');
+    const gone = () => wrap.remove();
+    wrap.addEventListener('transitionend', gone, { once: true });
+    setTimeout(gone, 400); // in case the animation is off (Reduce Motion)
+    $('.flag-btn')?.focus();
+  };
+  const onKey = (e) => { if (e.key === 'Escape') close(); };
+  wrap.addEventListener('click', (e) => {
+    const row = e.target.closest('.drawer-row');
+    if (row) { chooseLanguage(row.dataset.code); close(); return; }
+    if (e.target.closest('.drawer-scrim')) close();
   });
+  // Swipe the panel to the left to close it.
+  let startX = null;
+  wrap.addEventListener('touchstart', (e) => { startX = e.touches[0].clientX; }, { passive: true });
+  wrap.addEventListener('touchend', (e) => {
+    if (startX !== null && startX - e.changedTouches[0].clientX > 60) close();
+    startX = null;
+  }, { passive: true });
+  document.addEventListener('keydown', onKey);
+  document.body.append(wrap);
+  requestAnimationFrame(() => requestAnimationFrame(() => wrap.classList.add('open')));
+  wrap.querySelector('.drawer-row.current')?.focus({ preventScroll: true });
 }
 
 /** "Dutch", or "Dutch and Filipino" once you've practised both. */
@@ -711,7 +756,7 @@ function renderLearn() {
   $('#learn').innerHTML = `
     <header class="navbar">
       <button class="flag-btn" data-action="language-sheet" aria-label="Learning ${LANG.name}. Change language">
-        <span class="round-flag small" aria-hidden="true">${LANG.flag}</span>${icon('chevronDown', { size: 14, stroke: 2.4 })}</button>
+        <span class="round-flag small" aria-hidden="true">${LANG.flag}</span>${icon('chevronRight', { size: 14, stroke: 2.4 })}</button>
       <span></span>
       <span class="right left-group">
         <span class="streak ${store.practicedToday ? 'active' : ''}" aria-label="${streak} day streak">${icon('flame', { size: 17, fill: true, stroke: 0 })}${streak}</span>
@@ -1784,7 +1829,7 @@ document.addEventListener('click', (event) => {
     case 'continue': advance(); break;
     case 'test-voice': voice.speak(LANG.testPhrase); break;
     case 'language': chooseLanguage(target.dataset.code); break;
-    case 'language-sheet': languageSheet(); break;
+    case 'language-sheet': languageDrawer(); break;
     case 'test-sound': sfx.play('correct'); setTimeout(() => sfx.play('wrong'), 900); break;
     case 'backup': backup(); break;
     case 'restore': $('#restore-file').click(); break;

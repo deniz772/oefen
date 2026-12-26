@@ -13,6 +13,7 @@ const P = {
   wave: '<path d="M3 12h1M7 8v8M11 4v16M15 7v10M19 10v4"/>',
   x: '<path d="M18 6 6 18M6 6l12 12"/>',
   chevronDown: '<path d="M6 9l6 6 6-6"/>',
+  chevronRight: '<path d="M9 6l6 6-6 6"/>',
   exclaim: '<path d="M12 5v9M12 19h.01"/>',
   pencil: '<path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/><path d="m15 5 4 4"/>',
   check: '<path d="M20 6 9 17l-5-5"/>',

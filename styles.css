@@ -907,3 +907,36 @@ h1, h2, h3 { font-weight: 600; }
 .choice.on { background: var(--accent-soft); }
 .streak-news, .mistake-note { box-shadow: none; background: var(--surface2); }
 .lesson .tile { background: var(--surface); box-shadow: var(--shadow-small); }
+
+/* Language panel: slides in from the left over a dimmed screen */
+.drawer-wrap { position: fixed; inset: 0; z-index: 60; }
+.drawer-scrim {
+  position: absolute; inset: 0; width: 100%; height: 100%;
+  background: rgba(60, 62, 82, 0.55); opacity: 0; transition: opacity 0.3s ease;
+}
+.drawer {
+  position: absolute; z-index: 1; top: 0; bottom: 0; left: 0;
+  width: min(78vw, 340px);
+  background: var(--bg);
+  padding: calc(var(--safe-top) + 14px) 0 calc(var(--safe-bottom) + 16px);
+  display: flex; flex-direction: column;
+  transform: translateX(-100%); transition: transform 0.32s cubic-bezier(0.32, 0.72, 0, 1);
+  box-shadow: 8px 0 30px rgba(0, 0, 0, 0.12);
+}
+.drawer-wrap.open .drawer { transform: none; }
+.drawer-wrap.open .drawer-scrim { opacity: 1; }
+.drawer-title { margin: 0 0 18px; text-align: center; font-size: 17px; font-weight: 600; }
+.drawer-list { overflow-y: auto; }
+.drawer-row {
+  display: flex; align-items: center; gap: 16px; width: 100%;
+  padding: 14px 20px; min-height: 72px; text-align: left;
+}
+.drawer-row.current { background: var(--selected-row); }
+.drawer-row:active { background: var(--fill); }
+.drawer-row .title { font-size: 16px; font-weight: 500; }
+.drawer-row .subtitle { font-size: 13px; color: var(--label2); margin-top: 2px; }
+@media (prefers-reduced-motion: reduce) {
+  .drawer, .drawer-scrim { transition: none; }
+}
+.drawer-row:focus { outline: none; }
+.drawer-row:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
