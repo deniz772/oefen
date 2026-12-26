@@ -160,7 +160,11 @@ button:disabled { cursor: default; }
 }
 
 .wordmark { font-family: var(--font); font-weight: 700; font-size: 24px; letter-spacing: -0.02em; }
-.wordmark .dot { color: var(--accent); }
+.wordmark .dot { color: var(--logo-dot, var(--accent)); }
+/* Each language's logo: "oefen." with an orange dot, "matuto." with the golden sun of the Philippine flag */
+:root[data-lang=nl] { --logo-dot: #ff7a1a; }
+:root[data-lang=tl] { --logo-dot: #f5b301; }
+.nav-logo { font-size: 22px; line-height: 1; justify-self: center; }
 
 .streak { display: inline-flex; align-items: center; gap: 3px; font-size: 15px; font-weight: 600; color: var(--label2); font-variant-numeric: tabular-nums; }
 .streak.active { color: var(--orange); }

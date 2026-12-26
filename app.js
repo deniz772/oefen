@@ -757,7 +757,7 @@ function renderLearn() {
     <header class="navbar">
       <button class="flag-btn" data-action="language-sheet" aria-label="Learning ${LANG.name}. Change language">
         <span class="round-flag small" aria-hidden="true">${LANG.flag}</span>${icon('chevronRight', { size: 14, stroke: 2.4 })}</button>
-      <span></span>
+      <span class="wordmark nav-logo" role="img" aria-label="${LANG.brand}">${LANG.brand}<span class="dot">.</span></span>
       <span class="right left-group">
         <span class="streak ${store.practicedToday ? 'active' : ''}" aria-label="${streak} day streak">${icon('flame', { size: 17, fill: true, stroke: 0 })}${streak}</span>
         <button class="nav-avatar" data-tab="profile" aria-label="Your profile">${avatarSVG(profile.avatar, { size: 32, still: true, label: 'Your profile' })}</button>
