@@ -526,6 +526,10 @@ function renderProfile() {
       <div class="nav-title">Profile</div>
       <button class="icon-btn" data-tab="settings" aria-label="Settings">${icon('settings', { size: 21 })}</button>
     </header>
+    ${profile.name ? '' : `<button class="card setup-card" data-action="edit-profile">
+        ${avatarSVG(profile.avatar, { size: 56 })}
+        <span><strong>Make Oefen yours</strong><span>Pick a name and design your avatar.</span></span>
+        <span class="chevron" aria-hidden="true">›</span></button>`}
     <div class="profile-id">
       <button class="hero-avatar" data-action="poke" aria-label="Your avatar">${avatarSVG(profile.avatar, { size: 76 })}</button>
       <div><h1>${profile.name ? esc(profile.name) : 'Learner'}</h1>
@@ -760,14 +764,13 @@ function renderLearn() {
       <span class="wordmark nav-logo" role="img" aria-label="${LANG.brand}">${LANG.brand}<span class="dot">.</span></span>
       <span class="right left-group">
         <span class="streak ${store.practicedToday ? 'active' : ''}" aria-label="${streak} day streak">${icon('flame', { size: 17, fill: true, stroke: 0 })}${streak}</span>
-        <button class="nav-avatar" data-tab="profile" aria-label="Your profile">${avatarSVG(profile.avatar, { size: 32, still: true, label: 'Your profile' })}</button>
+        <span class="nav-avatar-wrap">
+          <button class="nav-avatar" data-tab="profile" aria-label="${profile.name ? 'Your profile' : 'Your profile: pick a name and design your avatar'}">${avatarSVG(profile.avatar, { size: 32, still: true, label: 'Your profile' })}</button>
+          ${profile.name ? '' : `<span class="avatar-hint" aria-hidden="true">${icon('arrowUp', { size: 18, stroke: 2.6 })}</span>`}
+        </span>
       </span>
     </header>
     <h1 class="course-title">${LANG.name}<span>Level ${levelNumber}</span></h1>
-    ${profile.name ? '' : `<section class="section"><button class="card setup-card" data-action="edit-profile">
-        ${avatarSVG(profile.avatar, { size: 56 })}
-        <span><strong>Make Oefen yours</strong><span>Pick a name and design your avatar.</span></span>
-        <span class="chevron" aria-hidden="true">›</span></button></section>`}
     <section class="section">
       <div class="card">
         <div class="hello">
