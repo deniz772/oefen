@@ -122,6 +122,6 @@ Progress, your name and avatar are stored inside the Home Screen app on your pho
 
 ## Updating the app later
 
-1. In `sw.js`, change `const VERSION = 'oefen-17';` to `'oefen-18'` (then `'oefen-19'` the next time, and so on).
+1. In `sw.js`, change `const VERSION = 'oefen-18';` to `'oefen-19'` (then `'oefen-20'` the next time, and so on).
 2. Upload the changed files to GitHub again (**Add file** › **Upload files**).
 3. Open Oefen on your iPhone while online, close it, and open it again. The new version is loaded.

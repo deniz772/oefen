@@ -2,7 +2,7 @@
    bars, and pill buttons with a blue-to-violet gradient. Light and dark. */
 
 @font-face {
-  font-family: 'Inter Wordmark'; /* a copy of Inter Bold in the app (not used by the new design) */
+  font-family: 'Inter Wordmark'; /* Inter Bold, bundled with the app: used for the logo */
   src: url('fonts/Inter-Bold.woff') format('woff');
   font-weight: 700;
   font-display: swap;
@@ -159,7 +159,8 @@ button:disabled { cursor: default; }
   margin: calc(var(--safe-top) + 44px) 4px 8px;
 }
 
-.wordmark { font-family: var(--font); font-weight: 700; font-size: 24px; letter-spacing: -0.02em; }
+/* The logo is always Inter Bold (bundled in fonts/, so it also works offline), like the app icon */
+.wordmark { font-family: 'Inter Wordmark', 'Inter', -apple-system, sans-serif; font-weight: 700; font-size: 24px; letter-spacing: -0.02em; }
 /* The logo looks the same for every language (only the name changes): dark text, orange dot */
 .wordmark .dot { color: #ff7a1a; }
 .nav-logo { font-size: 22px; line-height: 1; justify-self: center; }
