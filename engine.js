@@ -59,7 +59,7 @@ const newId = () => `x${Date.now().toString(36)}${(idCounter++).toString(36)}`;
  * join words (Filipino: mag-aral = magaral), hyphens and apostrophes are simply left out.
  */
 export function normalize(text) {
-  const plain = text
+  const plain = (LANG?.fold ? LANG.fold(text) : text) // e.g. German ß = ss
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
     .toLowerCase();
@@ -532,7 +532,9 @@ export const emptyDraft = () => ({ choice: null, text: '', built: [], selfRated:
 // MARK: - Progress (saved on the phone in localStorage)
 
 // Each language keeps its own progress. Dutch keeps the key it always had, so nothing is lost.
+// Every other language gets oefen.progress.<code>.v1.
 const STORAGE_KEYS = { nl: 'oefen.progress.v1', tl: 'oefen.progress.tl.v1' };
+const storageKey = (code) => STORAGE_KEYS[code] || `oefen.progress.${code}.v1`;
 // Filipino progress from Matuto (first called Sanay), if it ran on the same site.
 const EARLIER_KEYS = { tl: ['matuto.progress.v1', 'sanay.progress.v1'] };
 /** Backup files from Matuto or Sanay can be restored into the Filipino course. */
@@ -602,7 +604,7 @@ const STORES = new Map();
 export class ProgressStore {
   constructor(code) {
     this.code = code;
-    this.key = STORAGE_KEYS[code];
+    this.key = storageKey(code);
     this.snapshot = emptySnapshot();
     try {
       let saved = localStorage.getItem(this.key);

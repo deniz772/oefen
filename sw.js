@@ -1,6 +1,6 @@
 // Oefen offline support: keeps every file of the app on the phone.
 // When you change any file, raise VERSION (oefen-2, oefen-3, …) so phones pick up the new version.
-const VERSION = 'oefen-18';
+const VERSION = 'oefen-19';
 const FONT_CACHE = 'oefen-fonts'; // Google Sans from Google Fonts, kept across versions
 const STATE_CACHE = 'oefen-state'; // what the reminder notification says (written by the app)
 
@@ -17,6 +17,12 @@ const FILES = [
   'lang/filipino.js',
   'lang/course-tl.js',
   'lang/sentences-tl.js',
+  'lang/german.js',
+  'lang/course-de.js',
+  'lang/sentences-de.js',
+  'lang/spanish.js',
+  'lang/course-es.js',
+  'lang/sentences-es.js',
   'icons.js',
   'profile.js',
   'reminders.js',

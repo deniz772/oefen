@@ -46,5 +46,6 @@ export default {
   // Help texts
   typingNote: 'Accents and capital letters are optional.',
   translateTip: 'Type it in Dutch. Small typos are forgiven, and accents are optional.',
-  articles: true, // "de" and "het" get a note on word cards
+  // Word cards with "de" or "het" get a note
+  articles: { pattern: /^(de|het) /i, note: 'Dutch nouns take either <em>de</em> or <em>het</em>, and there’s no rule that always works.' },
 };

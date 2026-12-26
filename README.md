@@ -1,6 +1,6 @@
 # Oefen — web app
 
-Oefen practises **Dutch** or **Filipino (Tagalog)** from English; you switch in Settings › I'm Learning, or with the flag button on the Learn tab. It's a web app you add to your iPhone Home Screen. It opens full screen from its own icon, works offline, and keeps your progress on the phone.
+Oefen practises **Dutch**, **Filipino (Tagalog)**, **German** or **Spanish** from English; you switch in Settings › I'm Learning, or with the flag button on the Learn tab. It's a web app you add to your iPhone Home Screen. It opens full screen from its own icon, works offline, and keeps your progress on the phone.
 
 It has the same lessons, exercises, sounds and design as the iOS app:
 - two courses: Dutch (orange, the *oefen.* logo) and Filipino from Matuto (blue with a golden sun, the *matuto.* logo)
@@ -28,6 +28,8 @@ It has the same lessons, exercises, sounds and design as the iOS app:
 | `lang/index.js` | The list of languages |
 | `lang/dutch.js`, `lang/course-nl.js`, `lang/sentences-nl.js` | The Dutch course, its lessons and its sentence generator |
 | `lang/filipino.js`, `lang/course-tl.js`, `lang/sentences-tl.js` | The Filipino course (from Matuto), its lessons and its sentence generator |
+| `lang/german.js`, `lang/course-de.js`, `lang/sentences-de.js` | The German course (logo: *üben.*) |
+| `lang/spanish.js`, `lang/course-es.js`, `lang/sentences-es.js` | The Spanish course (logo: *practica.*) |
 | `icons.js` | Icons |
 | `profile.js` | Your name and the animated avatar |
 | `reminders.js` | Streak reminders (push notifications) |
@@ -122,6 +124,6 @@ Progress, your name and avatar are stored inside the Home Screen app on your pho
 
 ## Updating the app later
 
-1. In `sw.js`, change `const VERSION = 'oefen-18';` to `'oefen-19'` (then `'oefen-20'` the next time, and so on).
+1. In `sw.js`, change `const VERSION = 'oefen-19';` to `'oefen-20'` (then `'oefen-21'` the next time, and so on).
 2. Upload the changed files to GitHub again (**Add file** › **Upload files**).
 3. Open Oefen on your iPhone while online, close it, and open it again. The new version is loaded.

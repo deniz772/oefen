@@ -1170,7 +1170,6 @@ function introPlan(session) {
 
 /** A sentence has its own word order to learn; "de krant" or "magandang umaga" is a word. */
 const isSentence = (card) => /[.?!]$/.test(card.t.trim()) || card.t.split(' ').length > 3;
-const ARTICLE = /^(de|het) /i;
 /** "sa-LA-mat" → sa·LA·mat with the strong syllable in bold. */
 const syllables = (say) => say.split(' ').map((w) => w.split('-').map((x) => (x.length && x === x.toUpperCase() ? `<b>${esc(x)}</b>` : esc(x))).join('·')).join(' ');
 
@@ -1180,8 +1179,9 @@ function teachScreen(session) {
   const sentence = isSentence(card);
   const last = i === n - 1;
   const words = sentence ? tokens(card.t) : [];
-  // Dutch: learn "de" or "het" with the word. Alternatives that only drop it are covered by that note.
-  const article = LANG.articles && !sentence && ARTICLE.test(card.t) ? card.t.split(' ')[0].toLowerCase() : null;
+  // Learn the article with the word (de/het, der/die/das, el/la). Alternatives that only drop it are covered by that note.
+  const ARTICLE = LANG.articles?.pattern;
+  const article = ARTICLE && !sentence && ARTICLE.test(card.t) ? card.t.split(' ')[0].toLowerCase() : null;
   const plain = article ? card.t.replace(ARTICLE, '') : card.t;
   // A couple of alternatives are enough to show; the exercises accept them all.
   const also = (card.also || []).filter((a) => ![card.t, plain].some((x) => normalize(x) === normalize(a))).slice(0, 3);
@@ -1204,7 +1204,7 @@ function teachScreen(session) {
           <div class="teach-label">Tap a word to hear it</div>
           <div class="bank">${words.map((w) => `<button class="tile-word" data-action="say" data-text="${esc(w)}" lang="${LANG.code}">${esc(w)}</button>`).join('')}</div>
         </div>` : `<div class="teach-section"><button class="text-button" data-action="say-slow" data-text="${esc(card.t)}">${icon('slow', { size: 20 })}Hear it slowly</button></div>`}
-      ${article ? `<p class="teach-note">${icon('bulb', { size: 16 })}<span>Learn <strong>${article}</strong> together with the word. Dutch nouns take either <em>de</em> or <em>het</em>, and there's no rule that always works.</span></p>` : ''}
+      ${article ? `<p class="teach-note">${icon('bulb', { size: 16 })}<span>Learn <strong>${article}</strong> together with the word. ${LANG.articles.note}</span></p>` : ''}
       ${card.lit ? `<p class="teach-note">${icon('quote', { size: 16 })}<span>Word for word: “${esc(card.lit)}”</span></p>` : ''}
       ${also.length ? `<p class="teach-note">${icon('check', { size: 16 })}<span>Also correct: ${also.map((a) => `<em>${esc(a.replace(/\.$/, ''))}</em>`).join(', ')}</span></p>` : ''}
     </div></div>
