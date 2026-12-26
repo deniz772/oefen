@@ -32,11 +32,13 @@ export function useLanguage(pack) {
   const cards = LESSONS.flatMap((l) => [...l.words, ...l.phrases]);
   CARD_KEYS = new Set(cards.map((c) => normalize(c.t)));
   KNOWN_WORDS = new Set([...cards.flatMap((c) => [c.t, ...(c.also || [])]), ...(pack.generatorWords || [])]
-    .flatMap((text) => normalize(text).split(' ')));
+    .flatMap((text) => normalize(text, true).split(' ')));
 }
 
 export const levelFor = (d) => LEVELS[DIFFICULTIES.indexOf(d)];
 export const acceptedTarget = (card) => [card.t, ...(card.also || [])];
+/** What you may type: also the Latin spelling (romaji, romanized Korean) where the language has its own script. */
+export const typedTarget = (card) => [...acceptedTarget(card), ...(card.accept || [])];
 
 // MARK: - Small helpers
 
@@ -58,14 +60,17 @@ const newId = () => `x${Date.now().toString(36)}${(idCounter++).toString(36)}`;
  * Lowercases, removes accents and punctuation, and collapses whitespace. In languages where they
  * join words (Filipino: mag-aral = magaral), hyphens and apostrophes are simply left out.
  */
-export function normalize(text) {
+export function normalize(text, keepSpaces = false) {
   const plain = (LANG?.fold ? LANG.fold(text) : text) // e.g. German ß = ss
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
+    .normalize('NFC') // puts Japanese が back together (か + ゛) and Korean syllables too
     .toLowerCase();
-  return (LANG?.joinHyphens ? plain.replace(/[-'’‘]/g, '') : plain)
+  const words = (LANG?.joinHyphens ? plain.replace(/[-'’‘]/g, '') : plain)
     .replace(/[^\p{L}\p{N}]+/gu, ' ')
     .trim();
+  // Japanese and Korean: spaces between words are optional.
+  return LANG?.joinSpaces && !keepSpaces ? words.replace(/ /g, '') : words;
 }
 
 export function levenshtein(a, b) {
@@ -126,7 +131,7 @@ export const isCorrect = (result) => result.kind !== 'wrong';
 
 // MARK: - Pronunciation
 
-const spokenWords = (text) => normalize(text).split(' ').filter(Boolean).map((w) => NUMBER_WORDS[w] || w);
+const spokenWords = (text) => normalize(text, true).split(' ').filter(Boolean).map((w) => NUMBER_WORDS[w] || w);
 
 /** Fraction of the target's words that were said, in order. */
 export function pronunciationScore(spoken, target) {
@@ -159,7 +164,7 @@ export function checkSpoken(spoken, target) {
 export function tokens(sentence) {
   return sentence
     .split(' ')
-    .map((w) => w.replace(/^[.,!?;:"“”]+|[.,!?;:"“”]+$/g, ''))
+    .map((w) => w.replace(/^[.,!?;:"“”¿¡«»。、？！]+|[.,!?;:"“”¿¡«»。、？！]+$/g, ''))
     .filter(Boolean);
 }
 
@@ -298,10 +303,10 @@ export function makeExercises(lesson, { prioritize = shuffle, speaking = false }
       }
       case 'typeWord':
         if (!(card = words.next())) return null;
-        return make('translate', { english: card.en, accepted: acceptedTarget(card) }, [card]);
+        return make('translate', { english: card.en, accepted: typedTarget(card) }, [card]);
       case 'typePhrase':
         if (!(card = phrases.next())) return null;
-        return make('translate', { english: card.en, accepted: acceptedTarget(card) }, [card]);
+        return make('translate', { english: card.en, accepted: typedTarget(card) }, [card]);
       case 'speak':
         if (!(card = spoken.next())) return null;
         return make('speak', { target: card.t, english: card.en }, [card]);
@@ -373,7 +378,7 @@ export function evaluate(ex, draft) {
   switch (ex.kind) {
     case 'choice': return { kind: draft.choice === ex.answer ? 'correct' : 'wrong' };
     case 'translate': return checkTyped(draft.text, ex.accepted);
-    case 'listen': return checkTyped(draft.text, [ex.target]);
+    case 'listen': return checkTyped(draft.text, [ex.target, ...(ex.cards?.[0]?.accept || [])]);
     // Without speech recognition, you compare yourself with the voice and decide.
     case 'speak': return draft.selfRated ? { kind: 'correct' } : checkSpoken(draft.text, ex.target);
     case 'build': {

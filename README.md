@@ -1,6 +1,6 @@
 # Oefen — web app
 
-Oefen practises **Dutch**, **Filipino (Tagalog)**, **German** or **Spanish** from English; you switch in Settings › I'm Learning, or with the flag button on the Learn tab. It's a web app you add to your iPhone Home Screen. It opens full screen from its own icon, works offline, and keeps your progress on the phone.
+Oefen practises **Dutch**, **Filipino (Tagalog)**, **German**, **Spanish**, **French**, **Italian**, **Portuguese (Brazil)**, **Japanese** or **Korean** from English; you switch in Settings › I'm Learning, or with the flag button on the Learn tab. It's a web app you add to your iPhone Home Screen. It opens full screen from its own icon, works offline, and keeps your progress on the phone.
 
 It has the same lessons, exercises, sounds and design as the iOS app:
 - two courses: Dutch (orange, the *oefen.* logo) and Filipino from Matuto (blue with a golden sun, the *matuto.* logo)
@@ -30,6 +30,12 @@ It has the same lessons, exercises, sounds and design as the iOS app:
 | `lang/filipino.js`, `lang/course-tl.js`, `lang/sentences-tl.js` | The Filipino course (from Matuto), its lessons and its sentence generator |
 | `lang/german.js`, `lang/course-de.js`, `lang/sentences-de.js` | The German course (logo: *üben.*) |
 | `lang/spanish.js`, `lang/course-es.js`, `lang/sentences-es.js` | The Spanish course (logo: *practica.*) |
+| `lang/french.js`, `lang/course-fr.js`, `lang/sentences-fr.js` | The French course (logo: *pratique.*) |
+| `lang/italian.js`, `lang/course-it.js`, `lang/sentences-it.js` | The Italian course (logo: *esercitati.*) |
+| `lang/portuguese.js`, `lang/course-pt.js`, `lang/sentences-pt.js` | The Brazilian Portuguese course (logo: *treine.*) |
+| `lang/japanese.js`, `lang/course-ja.js`, `lang/sentences-ja.js` | The Japanese course, in kana with romaji (logo: *renshu.*) |
+| `lang/korean.js`, `lang/course-ko.js`, `lang/sentences-ko.js` | The Korean course, in Hangul with romanization (logo: *yeonseup.*) |
+| `lang/sentences-romance.js`, `lang/latin-spelling.js` | Shared parts: the sentence patterns for French, Italian and Portuguese, and the romaji/romanization helper |
 | `icons.js` | Icons |
 | `profile.js` | Your name and the animated avatar |
 | `reminders.js` | Streak reminders (push notifications) |
@@ -124,6 +130,6 @@ Progress, your name and avatar are stored inside the Home Screen app on your pho
 
 ## Updating the app later
 
-1. In `sw.js`, change `const VERSION = 'oefen-19';` to `'oefen-20'` (then `'oefen-21'` the next time, and so on).
+1. In `sw.js`, change `const VERSION = 'oefen-20';` to `'oefen-21'` (then `'oefen-22'` the next time, and so on).
 2. Upload the changed files to GitHub again (**Add file** › **Upload files**).
 3. Open Oefen on your iPhone while online, close it, and open it again. The new version is loaded.

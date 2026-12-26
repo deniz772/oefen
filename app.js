@@ -337,7 +337,8 @@ voice.init();
 
 const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
 const isApple = /Apple/.test(navigator.vendor || '');
-const defaultSpeakingMode = () => (Recognition && (LANG.recognitionOnApple || !isApple) ? 'recognize' : 'compare');
+// Japanese: recognition writes kanji where the course uses kana, so you compare yourself instead.
+const defaultSpeakingMode = () => (Recognition && !LANG.compareOnly && (LANG.recognitionOnApple || !isApple) ? 'recognize' : 'compare');
 let speakingMode = defaultSpeakingMode();
 const speakingEnabled = () => settings.speaking;
 const canRecord = () => !!(navigator.mediaDevices?.getUserMedia && window.MediaRecorder);
@@ -1169,7 +1170,7 @@ function introPlan(session) {
 }
 
 /** A sentence has its own word order to learn; "de krant" or "magandang umaga" is a word. */
-const isSentence = (card) => /[.?!]$/.test(card.t.trim()) || card.t.split(' ').length > 3;
+const isSentence = (card) => /[.?!。？！]$/.test(card.t.trim()) || card.t.split(' ').length > 3;
 /** "sa-LA-mat" → sa·LA·mat with the strong syllable in bold. */
 const syllables = (say) => say.split(' ').map((w) => w.split('-').map((x) => (x.length && x === x.toUpperCase() ? `<b>${esc(x)}</b>` : esc(x))).join('·')).join(' ');
 
@@ -1196,7 +1197,7 @@ function teachScreen(session) {
       <div class="eyebrow">${sentence ? 'New sentence' : 'New word'}</div>
       <div class="teach-t">
         <button class="speak-btn medium" data-action="say" data-text="${esc(card.t)}" aria-label="Play audio">${icon('speaker', { size: 26 })}</button>
-        <span lang="${LANG.code}">${esc(card.t)}</span>
+        <span lang="${LANG.code}">${esc(card.t)}${card.rom ? `<small class="rom">${esc(card.rom)}</small>` : ''}</span>
       </div>
       ${card.say ? `<div class="teach-say" aria-label="Say: ${esc(card.say)}">${syllables(card.say)}</div>` : ''}
       <div class="teach-en">${esc(card.en)}</div>
@@ -1297,13 +1298,17 @@ function coachTip(ex) {
   return `<div class="coach" role="note">${icon('bulb', { size: 18 })}<span><strong>How this works:</strong> ${TIPS[ex.kind]}</span></div>`;
 }
 
+/** The Latin spelling under Japanese or Korean text (empty for other languages). */
+const romOf = (text) => (LANG.romanize ? LANG.romanize(text) : '');
+const romHTML = (text) => { const r = romOf(text); return r ? `<small class="rom" lang="${LANG.code}-Latn">${esc(r)}</small>` : ''; };
+
 /** "in English" (or "in Dutch"): the language the answer is in. */
 const inLang = (name) => `<div class="in-lang">in ${name}</div>`;
 
 function promptCard(text, isTarget) {
   const long = text.length > 24;
   return `<div class="prompt ${long ? 'long' : ''}">${isTarget ? `<button class="speak-btn" data-action="say" data-text="${esc(text)}" aria-label="Play audio">${icon('speaker', { size: 20 })}</button>` : ''}
-    <span class="t">${isTarget ? esc(text) : `“${esc(text)}”`}</span></div>`;
+    <span class="t">${isTarget ? `${esc(text)}${romHTML(text)}` : `“${esc(text)}”`}</span></div>`;
 }
 
 function exerciseBody(ex) {
@@ -1318,7 +1323,7 @@ function exerciseBody(ex) {
         else if (option === draft.choice) state = 'selected';
         const mark = state === 'correct' ? icon('checkCircle', { size: 22 }) : state === 'wrong' ? icon('xCircle', { size: 22 }) : '';
         return `<button class="option ${state}" data-action="choose" data-i="${i}" ${locked ? 'disabled' : ''} aria-pressed="${option === draft.choice}">
-          <span class="t">${esc(option)}</span>${mark}</button>`;
+          <span class="t">${esc(option)}${ex.promptIsTarget ? '' : romHTML(option)}</span>${mark}</button>`;
       }).join('');
       const short = ex.options.every((o) => o.length <= 16);
       return `${promptCard(ex.prompt, ex.promptIsTarget)}${inLang(ex.promptIsTarget ? 'English' : LANG.name)}
@@ -1340,7 +1345,7 @@ function exerciseBody(ex) {
       const built = draft.built.map((t) => `<button class="tile-word" data-action="unbuild" data-id="${t.id}" ${locked ? 'disabled' : ''}>${esc(t.text)}</button>`).join('');
       const bank = ex.tiles.map((t) => builtIds.has(t.id)
         ? `<span class="tile-word used" aria-hidden="true">${esc(t.text)}</span>`
-        : `<button class="tile-word" data-action="build" data-id="${t.id}" ${locked ? 'disabled' : ''}>${esc(t.text)}</button>`).join('');
+        : `<button class="tile-word" data-action="build" data-id="${t.id}" ${locked ? 'disabled' : ''}>${esc(t.text)}${ex.promptIsTarget ? '' : romHTML(t.text)}</button>`).join('');
       return `${promptCard(ex.prompt, ex.promptIsTarget)}${inLang(ex.promptIsTarget ? 'English' : LANG.name)}
         <div class="answer-area" aria-label="Your answer">${built}${draft.built.length ? '' : '<span class="hint">Tap the words below</span>'}</div>
         <div class="bank">${bank}</div>`;
@@ -1353,7 +1358,7 @@ function exerciseBody(ex) {
         if (m.matched.has(key)) state = 'matched';
         else if (m.wrong && m.wrong[side] === key) state = 'wrong';
         else if ((side === 't' ? m.selTarget : m.selEnglish) === key) state = 'selected';
-        return `<button class="match-item ${state}" data-action="match" data-side="${side}" data-key="${esc(key)}" ${state === 'matched' || locked ? 'disabled' : ''}>${esc(side === 't' ? card.t : card.en)}</button>`;
+        return `<button class="match-item ${state}" data-action="match" data-side="${side}" data-key="${esc(key)}" ${state === 'matched' || locked ? 'disabled' : ''}>${side === 't' ? `${esc(card.t)}${romHTML(card.t)}` : esc(card.en)}</button>`;
       };
       return `<div class="match"><div class="col">${m.target.map((c) => item(c, 't')).join('')}</div>
         <div class="col">${m.english.map((c) => item(c, 'en')).join('')}</div></div>`;
@@ -1409,7 +1414,7 @@ function footer(ex) {
     const buttonClass = kind === 'correct' ? 'green' : kind === 'typo' ? 'orange' : 'red';
     return `<div class="feedback ${kind}" role="status">
       <div class="head">${icon(symbol, { size: 26, stroke: 3 })}${title}</div>
-      ${answer ? `<div class="answer-label">Correct answer</div><div class="answer">${esc(answer)}</div>` : ''}
+      ${answer ? `<div class="answer-label">Correct answer</div><div class="answer">${esc(answer)}${solutionIsTarget(ex) ? romHTML(answer) : ''}</div>` : ''}
       <button class="primary ${buttonClass}" data-action="continue">Continue</button></div>`;
   }
   if (ex.kind === 'match') return '';
