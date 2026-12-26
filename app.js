@@ -865,13 +865,18 @@ function renderSettings() {
     <h1 class="large-title">Settings</h1>
     <section class="section" style="margin-top:8px">
       <h2 class="section-header">I’m Learning</h2>
-      <div class="group">${Object.values(LANGUAGES).map((L) => `
-        <button class="row with-icon ${L.code === store.code ? 'current' : ''}" data-action="language" data-code="${L.code}" aria-pressed="${L.code === store.code}">
-          <span class="round-flag" aria-hidden="true">${L.flag}</span>
-          <span class="text"><div class="title">${L.name}</div><div class="subtitle">${courseSummary(L.code)}</div></span>
-          ${L.code === store.code ? `<span class="check">${icon('check', { size: 20, stroke: 2.6, label: 'Selected' })}</span>` : ''}</button>`).join('')}
+      <div class="group lang-select">
+        <button class="row with-icon lang-current" data-action="language-menu" aria-expanded="false" aria-controls="lang-options">
+          <span class="round-flag" aria-hidden="true">${LANG.flag}</span>
+          <span class="text"><div class="title">${LANG.name}</div><div class="subtitle">${courseSummary(store.code)}</div></span>
+          <span class="lang-chevron" aria-hidden="true">${icon('chevronDown', { size: 20, stroke: 2.4 })}</span></button>
+        <div class="lang-options" id="lang-options" inert><div class="lang-options-inner">${Object.values(LANGUAGES).filter((L) => L.code !== store.code).map((L) => `
+          <button class="row with-icon" data-action="language" data-code="${L.code}">
+            <span class="round-flag" aria-hidden="true">${L.flag}</span>
+            <span class="text"><div class="title">${L.name}</div><div class="subtitle">${courseSummary(L.code)}</div></span></button>`).join('')}
+        </div></div>
       </div>
-      <p class="section-footer">Each language keeps its own lessons and progress. Your streak, daily goal and profile count both.</p>
+      <p class="section-footer">Each language keeps its own lessons and progress. Your streak, daily goal and profile count them all.</p>
     </section>
     <section class="section">
       <div class="group"><label class="row"><span class="text">Daily Goal</span>
@@ -1838,6 +1843,14 @@ document.addEventListener('click', (event) => {
     case 'test-voice': voice.speak(LANG.testPhrase); break;
     case 'language': chooseLanguage(target.dataset.code); break;
     case 'language-sheet': languageDrawer(); break;
+    case 'language-menu': {
+      const open = target.getAttribute('aria-expanded') !== 'true';
+      target.setAttribute('aria-expanded', String(open));
+      target.closest('.lang-select').classList.toggle('open', open);
+      document.getElementById('lang-options').inert = !open;
+      haptic();
+      break;
+    }
     case 'test-sound': sfx.play('correct'); setTimeout(() => sfx.play('wrong'), 900); break;
     case 'backup': backup(); break;
     case 'restore': $('#restore-file').click(); break;

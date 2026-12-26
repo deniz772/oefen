@@ -965,3 +965,15 @@ h1, h2, h3 { font-weight: 600; }
 .answer-area .tile-word .rom, .match-item.selected .rom { color: rgba(255, 255, 255, 0.8); }
 .prompt .t .rom { font-size: 14px; margin-top: 4px; }
 .teach-t .rom { font-size: 16px; margin-top: 4px; }
+
+/* Settings › I'm Learning: the current language, with the others in a dropdown underneath */
+.lang-select .lang-chevron { margin-left: auto; color: var(--label3); display: inline-flex; transition: transform 0.25s ease; }
+.lang-select.open .lang-chevron { transform: rotate(180deg); }
+.lang-select .lang-options { display: grid; grid-template-rows: 0fr; transition: grid-template-rows 0.28s ease; }
+.lang-select.open .lang-options { grid-template-rows: 1fr; }
+.lang-select .lang-options-inner { overflow: hidden; min-height: 0; }
+.lang-select .lang-options .row { position: relative; }
+.lang-select .lang-options .row::before {
+  content: ''; position: absolute; top: 0; right: 0; left: var(--inset, 66px); border-top: 1px solid var(--sep);
+}
+@media (prefers-reduced-motion: reduce) { .lang-select .lang-options, .lang-select .lang-chevron { transition: none; } }
